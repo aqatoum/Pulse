@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import SurveillanceDashboard from "./pages/SurveillanceDashboard.jsx";
 import MethodologyPage from "./pages/MethodologyPage.jsx";
+import WorkspacePage from "./pages/workspace/WorkspacePage.jsx";
 
 const TXT = {
   ar: {
     portal: "بوابة PULSE",
     sub: "Population Laboratory Surveillance Engine",
+    workspace: "مساحة التحليل (v0.1)",
     dashboard: "لوحة المراقبة",
     methodology: "المنهجية",
     lang: "English",
@@ -15,6 +17,7 @@ const TXT = {
   en: {
     portal: "PULSE Portal",
     sub: "Population Laboratory Surveillance Engine",
+    workspace: "Analysis workspace (v0.1)",
     dashboard: "Dashboard",
     methodology: "Methodology",
     lang: "العربية",
@@ -46,7 +49,9 @@ export default function App() {
   const isRTL = lang === "ar";
   const t = useMemo(() => TXT[lang] || TXT.en, [lang]);
 
-  const [page, setPage] = useState("dashboard"); // dashboard | methodology
+  // Prototype v0.1: the analysis workspace (Python engine) is the default page.
+  // The legacy dashboard (Node API + MongoDB) is unchanged and still available.
+  const [page, setPage] = useState("workspace"); // workspace | dashboard | methodology
 
   function toggleLang() {
     setLang((p) => (p === "ar" ? "en" : "ar"));
@@ -72,6 +77,13 @@ export default function App() {
         </div>
 
         <div className="topbarRight">
+          <button
+            className={`chipBtn ${page === "workspace" ? "chipBtnOn" : ""}`}
+            onClick={() => setPage("workspace")}
+          >
+            {t.workspace}
+          </button>
+
           <button
             className={`chipBtn ${page === "dashboard" ? "chipBtnOn" : ""}`}
             onClick={() => setPage("dashboard")}
@@ -101,7 +113,9 @@ export default function App() {
 
       {/* ===== Main ===== */}
       <main className="container">
-        {page === "dashboard" ? (
+        {page === "workspace" ? (
+          <WorkspacePage lang={lang} />
+        ) : page === "dashboard" ? (
           // ✅ pass base URL string (correct)
           <SurveillanceDashboard lang={lang} apiBase={API_BASE_URL} />
         ) : (
