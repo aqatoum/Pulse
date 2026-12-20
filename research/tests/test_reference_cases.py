@@ -140,3 +140,24 @@ def test_m4_never_detected():
     m = evaluate([0, 0, 0], [True] * 3, [0, 1, 1])
     assert m["detected"] is False and m["detection_delay"] is None and m["sensitivity"] == 0
     assert m["precision"] is None   # no alarms: precision undefined, not zero
+
+
+# ---- Case HR1: Hybrid OR rule (PULSE X definition), z = [0, 1, 2, -1, 4]
+# EWMA lambda = 0.5, L = 3 (exact limits); CUSUM k = 0.5, h = 2; restart after a signal.
+# Ratios are "fraction of own limit": EWMA |E_t| / (L c_t), CUSUM max(C+, C-) / h.
+def test_hr1_hybrid_rule_hand_case():
+    from pulse_engine.detectors import hybrid_or_rule
+    r = hybrid_or_rule(Z, lam=0.5, L=3, k=0.5, h=2, direction="both", exact_limits=True)
+    assert r["ewma_ratio"] == pytest.approx([0.0, 0.298142, 0.727393, 0.072310, 1.191367], abs=1e-5)
+    assert r["cusum_ratio"] == pytest.approx([0.0, 0.25, 1.0, 0.25, 2.0])
+    assert r["alarm"].tolist() == [False, False, False, False, True]   # 1.0 is not > 1
+    assert r["source"][4] == "both"
+
+
+def test_hr2_hybrid_rule_restart_and_missing():
+    from pulse_engine.detectors import hybrid_or_rule
+    r = hybrid_or_rule([4, np.nan, 0], lam=0.5, L=3, k=0.5, h=2)
+    assert r["alarm"].tolist() == [True, False, False]
+    assert math.isnan(r["ewma_ratio"][1])
+    assert r["cusum_ratio"][2] == 0.0          # restarted after the signal at t = 1
+    assert r["ewma_ratio"][2] == 0.0

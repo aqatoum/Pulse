@@ -1,7 +1,9 @@
-"""End-to-end analysis: validate -> aggregate -> baseline -> (inject) -> detect -> evaluate.
+"""PULSE X end-to-end analysis.
 
-The result is a plain JSON-serialisable dictionary so that the API, the
-exporters and the tests all see exactly the same numbers.
+validate -> WHO age groups (descriptive) -> choose group -> aggregate ->
+baseline (calibration window) -> optional synthetic shift -> calibrate thresholds
+to a common false-alarm rate (calibration data only) -> EWMA, CUSUM, Hybrid OR on
+the monitoring window -> metrics (only with known truth) -> one JSON-safe result.
 """
 from __future__ import annotations
 
@@ -13,34 +15,33 @@ import numpy as np
 import pandas as pd
 
 from . import ENGINE_VERSION
-from .aggregation import aggregate
+from .aggregation import aggregate, group_sufficiency, period_start, select_group
 from .baseline import establish
+from .calibration import calibrate
 from .config import PROVISIONAL_NOTES, resolve_config
 from .descriptive import describe_series
-from .detectors import cusum, ewma, hybrid_or, standardize
+from .detectors import cusum, ewma, hybrid_or_rule, standardize
+from .hb import GROUP_LABELS, GROUP_ORDER, WHO_SOURCE, reference_summary
 from .injection import inject_step
 from .metrics import evaluate
 from .validation import validate
 
 DISCLAIMERS = {
     "en": [
-        "PULSE is a population-level statistical early-warning prototype. It does not "
-        "diagnose individuals and does not recommend treatment.",
-        "An alarm means a statistical deviation from the calibration baseline, not a "
-        "confirmed health event. Alarms require review by qualified people.",
-        "No clinical reference ranges or medical interpretations are applied.",
-        "Detector settings are provisional textbook defaults, not calibrated values. "
-        "The Hybrid OR detector is experimental.",
-        "Results on synthetic data do not demonstrate real-world outbreak prediction.",
+        "PULSE X is a research and educational prototype. It analyses laboratory results "
+        "that already exist; it does not perform blood tests.",
+        "It looks for unusual changes in GROUP AVERAGES over time. It does not diagnose any "
+        "person and does not recommend treatment.",
+        "A signal means a statistical change from the baseline, not a confirmed health event.",
+        "WHO cutoffs are shown only to describe the data; they are not used by the detectors.",
+        "Results on synthetic data do not show that real health events can be predicted.",
     ],
     "ar": [
-        "PULSE نموذج أولي للإنذار المبكر الإحصائي على مستوى المجتمع. لا يشخّص الأفراد "
-        "ولا يوصي بأي علاج.",
-        "الإنذار يعني انحرافًا إحصائيًا عن خط الأساس المحسوب من فترة المعايرة، وليس حدثًا "
-        "صحيًا مؤكدًا. تحتاج الإنذارات إلى مراجعة من مختصين مؤهلين.",
-        "لا تُطبَّق أي نطاقات مرجعية سريرية ولا أي تفسيرات طبية.",
-        "إعدادات الكواشف افتراضات مؤقتة من المراجع، وليست قيمًا معايَرة. كاشف Hybrid OR تجريبي.",
-        "النتائج على بيانات اصطناعية لا تثبت القدرة على التنبؤ بالأحداث الحقيقية.",
+        "PULSE X نموذج بحثي وتعليمي. يحلل نتائج مختبرية موجودة مسبقًا، ولا يُجري أي فحص دم.",
+        "يبحث عن تغيّرات غير معتادة في متوسطات المجموعات عبر الزمن، ولا يشخّص أي شخص ولا يوصي بأي علاج.",
+        "الإشارة تعني تغيّرًا إحصائيًا عن خط الأساس، وليست حدثًا صحيًا مؤكدًا.",
+        "حدود منظمة الصحة العالمية تُعرض لوصف البيانات فقط، ولا تستخدمها طرق الرصد.",
+        "النتائج على بيانات اصطناعية لا تثبت إمكانية التنبؤ بأحداث صحية حقيقية.",
     ],
 }
 
@@ -52,15 +53,14 @@ class AnalysisError(ValueError):
 
 
 def _clean(obj):
-    """Make numpy / pandas values JSON-safe (NaN -> None)."""
+    """Make numpy / pandas values JSON-safe (NaN -> None). Arrays are dropped."""
     if isinstance(obj, dict):
-        # numpy arrays (internal masks) are dropped; per-period data is in "series"
-        return {k: _clean(v) for k, v in obj.items() if not isinstance(v, np.ndarray)}
+        return {str(k): _clean(v) for k, v in obj.items() if not isinstance(v, np.ndarray)}
     if isinstance(obj, (list, tuple)):
         return [_clean(v) for v in obj]
-    if isinstance(obj, (np.bool_,)):
+    if isinstance(obj, np.bool_):
         return bool(obj)
-    if isinstance(obj, (np.integer,)):
+    if isinstance(obj, np.integer):
         return int(obj)
     if isinstance(obj, (float, np.floating)):
         return None if not math.isfinite(float(obj)) else float(obj)
@@ -75,39 +75,93 @@ def _timed(fn, *args, **kwargs):
     return out, (time.perf_counter() - t0) * 1000.0
 
 
+def prepare(raw: pd.DataFrame, mapping: dict, cfg: dict):
+    """Validation + age-group summaries (also used by the 'validate' API step)."""
+    clean, quality = validate(raw, mapping, cfg["outlier_threshold"], cfg["duplicate_policy"],
+                              cfg["drop_exact_duplicates"], cfg["analysis_unit"])
+    if not quality["ok"]:
+        return clean, quality, None
+    kind = mapping.get("data_kind", "records")
+    groups = {"available": ["all"], "sufficiency": [], "who_reference": None,
+              "distribution": []}
+    if kind == "records":
+        suff = group_sufficiency(clean, cfg["period"], int(cfg["min_n_per_period"]),
+                                 float(cfg["min_share_sufficient"]))
+        all_suff = group_sufficiency(clean.assign(age_group="all"), cfg["period"],
+                                     int(cfg["min_n_per_period"]),
+                                     float(cfg["min_share_sufficient"]))
+        groups["sufficiency"] = all_suff + sorted(
+            suff, key=lambda r: GROUP_ORDER.index(r["group"]) if r["group"] in GROUP_ORDER else 99)
+        for r in groups["sufficiency"]:
+            en, ar = GROUP_LABELS.get(r["group"], ("All ages", "جميع الأعمار"))
+            r.update({"label_en": en, "label_ar": ar})
+        groups["available"] = [r["group"] for r in groups["sufficiency"]
+                               if r["group"] != "unknown"]
+        if mapping.get("age_col"):
+            groups["who_reference"] = reference_summary(
+                clean["age_group"], clean["sex"], clean["pregnancy"], clean["value_g_l"],
+                cfg["pregnancy_policy"])
+        total = len(clean)
+        groups["distribution"] = [
+            {"group": g, "label_en": GROUP_LABELS.get(g, (g, g))[0],
+             "label_ar": GROUP_LABELS.get(g, (g, g))[1], "n": int(c), "share": c / total}
+            for g, c in clean["age_group"].value_counts().reindex(
+                [g for g in GROUP_ORDER + ["all"] if g in set(clean["age_group"])]).items()]
+    return clean, quality, groups
+
+
+def overview_series(clean: pd.DataFrame, period: str) -> list[dict]:
+    """All-ages period means (Hb trend over time), before any selection."""
+    ps = period_start(clean["date"], period)
+    g = clean.assign(ps=ps).groupby("ps")["value"].agg(["mean", "size"])
+    freq = "W-MON" if period == "W" else "MS"
+    g = g.reindex(pd.date_range(g.index.min(), g.index.max(), freq=freq))
+    from .aggregation import period_label
+    return [{"period": period_label(i, period), "mean": r["mean"], "n": r["size"]}
+            for i, r in g.iterrows()]
+
+
 def run_analysis(raw: pd.DataFrame, mapping: dict, user_config: dict | None = None,
                  source: dict | None = None) -> dict:
     cfg = resolve_config(user_config)
-    clean, quality = validate(raw, mapping, cfg["outlier_threshold"], cfg["duplicate_policy"],
-                              cfg["drop_exact_duplicates"])
+    clean, quality, groups = prepare(raw, mapping, cfg)
     if not quality["ok"]:
         raise AnalysisError("; ".join(quality["blocking_errors"]), quality)
-
-    names = [i["name"] for i in quality["indicators"]]
-    indicator = cfg["indicator"] or names[0]
-    if indicator not in names:
-        raise AnalysisError(f"Indicator '{indicator}' not found. Available: {names}", quality)
-    cfg["indicator"] = indicator
-    kind = mapping.get("data_kind", "aggregated")
+    kind = mapping.get("data_kind", "records")
+    group = cfg["group"] or "all"
+    if kind == "aggregated" and group != "all":
+        raise AnalysisError("Aggregated input has no ages; choose 'all ages'.", quality)
+    if kind == "records":
+        suff = {r["group"]: r for r in groups["sufficiency"]}
+        if group not in suff:
+            raise AnalysisError(f"Age group '{group}' has no data.", quality)
+        if not suff[group]["sufficient"]:
+            r = suff[group]
+            raise AnalysisError(
+                f"Not enough data for a separate baseline in this age group: only "
+                f"{r['share_periods_ok']:.0%} of periods have at least {cfg['min_n_per_period']} "
+                f"tests (needed: {cfg['min_share_sufficient']:.0%}). Choose all ages, monthly "
+                "periods, or a larger dataset.", quality)
+    sub = select_group(clean, group)
     try:
-        series = aggregate(clean, indicator, kind, mapping.get("value_type", "mean"),
-                           cfg["period"], cfg["statistic"])
-        base = establish(series, cfg["baseline"])  # on untouched data
+        series = aggregate(sub, kind, cfg["period"], int(cfg["min_n_per_period"]),
+                           cfg["small_periods"])
+        base = establish(series, cfg["baseline"])     # on untouched data
     except ValueError as err:
         raise AnalysisError(str(err), quality) from err
 
     calib, monitor = base["calibration_mask"], base["monitoring_mask"]
     original = series["value"].to_numpy(float)
     values = original.copy()
-    warnings: list[str] = []
+    warnings: list[str] = list(quality.get("warnings", []))
+    if base["stability"]["flags"]:
+        warnings.append("Calibration window may not be stable (" +
+                        ", ".join(base["stability"]["flags"]) + "). Consider another window.")
 
-    truth = None
-    truth_source = None
+    truth, truth_source = None, None
     if series["label"].notna().any():
         truth = np.where(monitor, series["label"].to_numpy(float), np.nan)
         truth_source = "label_column"
-        warnings.append("Ground truth taken from the label column. Labels are only meaningful "
-                        "for synthetic data whose true shift is known.")
     inj = cfg["injection"]
     if inj.get("enabled"):
         if not inj.get("onset"):
@@ -118,27 +172,40 @@ def run_analysis(raw: pd.DataFrame, mapping: dict, user_config: dict | None = No
                                         inj["onset"], shift_abs)
         except ValueError as err:
             raise AnalysisError(str(err), quality) from err
-        if truth is not None:
-            warnings.append("Injected shift overrides the label column as ground truth.")
         truth = np.where(monitor, t_inj.astype(float), np.nan)
         truth_source = "injection"
-        inj = {**inj, "shift_abs": shift_abs}
-        warnings.append(f"A synthetic step of {inj['shift_sd']} baseline SD "
-                        f"({shift_abs:.4g} units) was added from {inj['onset']}. "
-                        "The baseline was estimated before injection.")
+        cfg["injection"] = {**inj, "shift_abs": shift_abs}
+        warnings.append(f"Synthetic step of {inj['shift_sd']} baseline SD added from "
+                        f"{inj['onset']} (after the baseline was estimated).")
 
     mu, sd = base["mean"], base["sd"]
     z = standardize(values, mu, sd)
+    z_cal = z[calib]
+    direction, reset = cfg["direction"], bool(cfg["reset_after_alarm"])
+    lam, k = float(cfg["ewma"]["lambda"]), float(cfg["cusum"]["k"])
+    exact = bool(cfg["ewma"]["exact_limits"])
+
+    cal_cfg = cfg["calibration"]
+    if cal_cfg["enabled"]:
+        cal, cal_ms = _timed(calibrate, z_cal, float(cal_cfg["target_arl"]), lam, k, direction,
+                             exact, cal_cfg["source"], int(cal_cfg["runs"]), int(cal_cfg["seed"]))
+        cal["runtime_ms"] = cal_ms
+        L, h = cal["ewma"]["L"], cal["cusum"]["h"]
+        LH, hH = cal["hybrid_or"]["L"], cal["hybrid_or"]["h"]
+    else:
+        cal = None
+        L, h = float(cfg["ewma"]["L"]), float(cfg["cusum"]["h"])
+        LH, hH = L, h
+        warnings.append("Calibration is off: the three methods do NOT have the same false-alarm "
+                        "rate, so their comparison is not fair.")
+
     mon_idx = np.flatnonzero(monitor)
     zm = z[mon_idx]
-    e_cfg, c_cfg, direction = cfg["ewma"], cfg["cusum"], cfg["direction"]
-    e_res, e_ms = _timed(ewma, zm, float(e_cfg["lambda"]), float(e_cfg["L"]),
-                         bool(e_cfg["exact_limits"]), direction,
-                         bool(e_cfg["reset_after_alarm"]))
-    c_res, c_ms = _timed(cusum, zm, float(c_cfg["k"]), float(c_cfg["h"]), direction,
-                         bool(c_cfg["reset_after_alarm"]))
-    h_res, h_ms = _timed(hybrid_or, e_res["alarm"], c_res["alarm"])
-    h_ms += e_ms + c_ms  # the hybrid needs both components
+    e_res, e_ms = _timed(ewma, zm, lam, L, exact, direction, reset)
+    c_res, c_ms = _timed(cusum, zm, k, h, direction, reset)
+    h_res = h_ms = None
+    if cfg["hybrid"]["enabled"]:
+        h_res, h_ms = _timed(hybrid_or_rule, zm, lam, LH, k, hH, direction, exact, reset)
 
     observed_m = np.isfinite(values[mon_idx])
     truth_m = truth[mon_idx] if truth is not None else None
@@ -151,78 +218,78 @@ def run_analysis(raw: pd.DataFrame, mapping: dict, user_config: dict | None = No
         if m.get("onset_index") is not None:
             m["onset_period"] = labels_m[m["onset_index"]]
         m["runtime_ms"] = ms
+        m["missing_share_monitoring"] = float(1 - observed_m.mean()) if observed_m.size else None
         return m
 
     detectors = {
-        "ewma": {"label_en": "EWMA", "label_ar": "EWMA (المتوسط المتحرك الموزون أسيًا)",
-                 "experimental": False, "params": e_cfg,
+        "ewma": {"label_en": "EWMA", "label_ar": "EWMA",
+                 "params": {"lambda": lam, "L": L, "exact_limits": exact, "reset": reset},
                  "metrics": _metrics(e_res["alarm"], e_ms)},
-        "cusum": {"label_en": "CUSUM", "label_ar": "CUSUM (المجموع التراكمي)",
-                  "experimental": False, "params": c_cfg,
+        "cusum": {"label_en": "CUSUM", "label_ar": "CUSUM",
+                  "params": {"k": k, "h": h, "reset": reset},
                   "metrics": _metrics(c_res["alarm"], c_ms)},
     }
-    if cfg["hybrid_or"].get("enabled", True):
-        detectors["hybrid_or"] = {
-            "label_en": "Hybrid OR (experimental)", "label_ar": "Hybrid OR (تجريبي)",
-            "experimental": True, "params": {"rule": "EWMA alarm OR CUSUM alarm"},
-            "metrics": _metrics(h_res, h_ms)}
+    if h_res is not None:
+        detectors["hybrid"] = {
+            "label_en": "Hybrid (EWMA OR CUSUM)", "label_ar": "الطريقة الهجينة (EWMA أو CUSUM)",
+            "params": {"rule": "signal if EWMA(λ, L_H) OR CUSUM(k, h_H) crosses its limit; "
+                               "both restart after a signal",
+                       "lambda": lam, "L_H": LH, "k": k, "h_H": hH, "reset": reset},
+            "metrics": _metrics(h_res["alarm"], h_ms)}
 
-    # ---- per-period table
     T = len(series)
-    full = lambda arr, fill=np.nan: _scatter(arr, mon_idx, T, fill)  # noqa: E731
+
+    def full(arr, fill=np.nan):
+        arr = np.asarray(arr)
+        out = np.full(T, fill, dtype=bool if arr.dtype == bool else object if arr.dtype == object
+                      else float)
+        out[mon_idx] = arr
+        return out
+
     e_stat, e_lim = full(e_res["stat"]), full(e_res["limit"])
+    cp, cm = full(c_res["c_plus"]), full(c_res["c_minus"])
+    e_al, c_al = full(e_res["alarm"], False), full(c_res["alarm"], False)
+    if h_res is not None:
+        h_er, h_cr = full(h_res["ewma_ratio"]), full(h_res["cusum_ratio"])
+        h_al, h_src = full(h_res["alarm"], False), full(h_res["source"], "")
     phase = np.where(calib, "calibration", np.where(monitor, "monitoring", "excluded"))
     rows = []
     for t in range(T):
-        lim = e_lim[t]
         rows.append({
-            "period": series["period_label"].iat[t],
-            "period_start": series["period_start"].iat[t],
-            "phase": phase[t],
-            "value": values[t], "original_value": original[t],
-            "n": series["n"].iat[t], "n_rows": int(series["n_rows"].iat[t]),
-            "missing": bool(series["missing"].iat[t]),
-            "has_outlier": bool(series["has_outlier"].iat[t]),
-            "truth": truth[t] if truth is not None else None,
-            "z": z[t], "baseline_mean": mu,
-            "ewma_z": e_stat[t], "ewma_limit_z": lim,
-            "ewma": mu + sd * e_stat[t],
-            "ewma_ucl": mu + sd * lim if direction != "down" else None,
-            "ewma_lcl": mu - sd * lim if direction != "up" else None,
-            "ewma_alarm": bool(full(e_res["alarm"], False)[t]),
-            "cusum_plus": full(c_res["c_plus"])[t], "cusum_minus": full(c_res["c_minus"])[t],
-            "cusum_h": float(c_cfg["h"]) if monitor[t] else None,
-            "cusum_alarm": bool(full(c_res["alarm"], False)[t]),
-            "hybrid_alarm": bool(full(h_res, False)[t]),
+            "period": series["period_label"].iat[t], "period_start": series["period_start"].iat[t],
+            "phase": phase[t], "value": values[t], "original_value": original[t],
+            "raw_value": series["raw_value"].iat[t], "n": series["n"].iat[t],
+            "within_sd": series["within_sd"].iat[t], "missing": bool(series["missing"].iat[t]),
+            "low_n": bool(series["low_n"].iat[t]), "has_outlier": bool(series["has_outlier"].iat[t]),
+            "truth": truth[t] if truth is not None else None, "z": z[t],
+            "baseline_mean": mu, "usual_low": mu - 2 * sd, "usual_high": mu + 2 * sd,
+            "ewma": mu + sd * e_stat[t], "ewma_z": e_stat[t], "ewma_limit_z": e_lim[t],
+            "ewma_ucl": mu + sd * e_lim[t] if direction != "down" else None,
+            "ewma_lcl": mu - sd * e_lim[t] if direction != "up" else None,
+            "ewma_alarm": bool(e_al[t]),
+            "cusum_plus": cp[t], "cusum_minus": cm[t], "cusum_h": h if monitor[t] else None,
+            "cusum_alarm": bool(c_al[t]),
+            "hybrid_ewma_ratio": h_er[t] if h_res is not None else None,
+            "hybrid_cusum_ratio": h_cr[t] if h_res is not None else None,
+            "hybrid_alarm": bool(h_al[t]) if h_res is not None else False,
+            "hybrid_source": (h_src[t] or None) if h_res is not None else None,
         })
 
-    comparison = [{"detector": k, "label_en": d["label_en"], "label_ar": d["label_ar"],
-                   "experimental": d["experimental"], **d["metrics"]}
-                  for k, d in detectors.items()]
-
+    comparison = [{"detector": key, "label_en": d["label_en"], "label_ar": d["label_ar"],
+                   **d["metrics"]} for key, d in detectors.items()]
+    en, ar = GROUP_LABELS.get(group, ("All ages", "جميع الأعمار"))
     result = {
         "engine_version": ENGINE_VERSION,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "source": source or {},
-        "mapping": mapping,
-        "config": cfg,
+        "source": source or {}, "mapping": mapping, "config": cfg,
         "provisional_notes": PROVISIONAL_NOTES,
-        "indicator": indicator,
-        "quality": quality,
-        "baseline": base,
+        "indicator": "Hb", "unit": cfg["analysis_unit"],
+        "group": {"key": group, "label_en": en, "label_ar": ar},
+        "quality": quality, "groups": groups, "who_source": WHO_SOURCE,
+        "overview": overview_series(clean, cfg["period"]),
+        "baseline": base, "calibration": cal,
         "descriptive": describe_series(series, calib, monitor),
-        "truth_source": truth_source,
-        "detectors": detectors,
-        "comparison": comparison,
-        "series": rows,
-        "warnings": quality.get("warnings", []) + warnings,
-        "disclaimers": DISCLAIMERS,
+        "truth_source": truth_source, "detectors": detectors, "comparison": comparison,
+        "series": rows, "warnings": warnings, "disclaimers": DISCLAIMERS,
     }
     return _clean(result)
-
-
-def _scatter(arr, idx, T, fill):
-    arr = np.asarray(arr)
-    out = np.full(T, fill, dtype=arr.dtype if arr.dtype == bool else float)
-    out[idx] = arr
-    return out

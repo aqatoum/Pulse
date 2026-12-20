@@ -1,15 +1,23 @@
-"""Calibration (baseline) / monitoring split and baseline estimation.
+"""Statistical baseline: calibration/monitoring split, estimation, stability check.
 
-* The calibration window is a contiguous block of periods chosen by the user
-  (or the provisional default: the first min(52, T/2) periods).
-* Monitoring starts strictly AFTER the calibration window. Detectors run only on
-  monitoring periods, so calibration and test data never overlap.
-* Baseline mean and SD are estimated from observed calibration periods only,
-  BEFORE any synthetic shift is injected (see injection.py), so an injected
-  shift can never contaminate the baseline.
-* A zero or undefined SD is an error, not a silent "no alarm".
+The statistical baseline is NOT a clinical reference interval. It describes how
+this dataset's own period means behaved during a stable reference period:
+
+* Calibration (reference) window: a contiguous block of periods chosen by the
+  user, or by default the first min(52, T/2) periods (provisional).
+* Monitoring (test) window: every period strictly AFTER the calibration window.
+  Detectors and metrics use monitoring periods only, so the baseline is
+  independent of the test period.
+* μ₀ (baseline mean) and σ₀ (baseline SD of the period means) are estimated from
+  observed calibration periods only, BEFORE any synthetic shift is injected.
+* σ₀ = 0, too few observed calibration periods, or no monitoring periods stop
+  the analysis with a clear message.
+* Stability diagnostics (trend and lag-1 autocorrelation in the calibration
+  window) are reported so the user can judge whether the window is stable.
 """
 from __future__ import annotations
+
+import math
 
 import numpy as np
 import pandas as pd
@@ -42,7 +50,7 @@ def estimate(values: np.ndarray, calib: np.ndarray, method: str = "sd",
     out = {"n_periods": int(calib.sum()), "n_observed": int(obs.size),
            "n_missing": int(calib.sum() - obs.size), "method": method}
     if obs.size < min_observed:
-        raise ValueError(f"Calibration window has {obs.size} observed periods; at least "
+        raise ValueError(f"The calibration window has {obs.size} usable periods; at least "
                          f"{min_observed} are required. Choose a longer calibration window.")
     if method == "mad":
         mu = float(np.median(obs))
@@ -57,12 +65,44 @@ def estimate(values: np.ndarray, calib: np.ndarray, method: str = "sd",
     return out
 
 
+def stability(values: np.ndarray, calib: np.ndarray) -> dict:
+    """Trend and lag-1 autocorrelation of the calibration window (diagnostics only).
+
+    Trend: ordinary least-squares slope of value on period index, with a normal
+    approximation 95% CI. The change over the whole window is expressed in
+    baseline SDs. A CI that excludes 0, or |r1| > 0.3 (provisional), is flagged.
+    """
+    idx = np.flatnonzero(calib)
+    y = np.asarray(values, dtype=float)[idx]
+    ok = np.isfinite(y)
+    t, y = idx[ok].astype(float), y[ok]
+    out = {"slope_per_period": None, "slope_ci95": None, "change_over_window_sd": None,
+           "lag1_autocorrelation": None, "flags": []}
+    if y.size < 4:
+        return out
+    tc = t - t.mean()
+    b = float((tc * (y - y.mean())).sum() / (tc ** 2).sum())
+    resid = y - y.mean() - b * tc
+    se = math.sqrt((resid ** 2).sum() / (y.size - 2) / (tc ** 2).sum())
+    sd = float(np.std(y, ddof=1))
+    yc = y - y.mean()
+    r1 = float((yc[1:] * yc[:-1]).sum() / (yc ** 2).sum()) if (yc ** 2).sum() > 0 else None
+    out.update({"slope_per_period": b, "slope_ci95": [b - 1.96 * se, b + 1.96 * se],
+                "change_over_window_sd": (b * (idx[-1] - idx[0]) / sd) if sd > 0 else None,
+                "lag1_autocorrelation": r1})
+    if b - 1.96 * se > 0 or b + 1.96 * se < 0:
+        out["flags"].append("trend")
+    if r1 is not None and abs(r1) > 0.3:
+        out["flags"].append("autocorrelation")
+    return out
+
+
 def establish(series: pd.DataFrame, cfg: dict) -> dict:
     calib, monitor = split_periods(series, cfg)
     if not monitor.any():
         raise ValueError("No monitoring periods remain after the calibration window.")
-    est = estimate(series["value"].to_numpy(dtype=float), calib, cfg.get("method", "sd"),
-                   int(cfg.get("min_observed", 8)))
+    values = series["value"].to_numpy(dtype=float)
+    est = estimate(values, calib, cfg.get("method", "sd"), int(cfg.get("min_observed", 8)))
     starts = series["period_start"]
     est.update({
         "calibration_mask": calib, "monitoring_mask": monitor,
@@ -71,5 +111,6 @@ def establish(series: pd.DataFrame, cfg: dict) -> dict:
         "monitoring_start": pd.Timestamp(starts[monitor].iloc[0]).date().isoformat(),
         "monitoring_end": pd.Timestamp(starts[monitor].iloc[-1]).date().isoformat(),
         "n_monitoring_periods": int(monitor.sum()),
+        "stability": stability(values, calib),
     })
     return est

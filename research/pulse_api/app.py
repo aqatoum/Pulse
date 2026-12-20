@@ -25,27 +25,25 @@ from pulse_engine import ENGINE_VERSION  # noqa: E402
 from pulse_engine.config import DEFAULT_CONFIG, PROVISIONAL_NOTES  # noqa: E402
 from pulse_engine.export import EXPORTERS  # noqa: E402
 from pulse_engine.io import SUPPORTED_EXTENSIONS, preview, read_table, sha256, suggest_mapping  # noqa: E402
-from pulse_engine.pipeline import AnalysisError, _clean, run_analysis  # noqa: E402
-from pulse_engine.validation import validate  # noqa: E402
+from pulse_engine.config import resolve_config  # noqa: E402
+from pulse_engine.hb import AGE_GROUPS, WHO_SOURCE  # noqa: E402
+from pulse_engine.pipeline import AnalysisError, _clean, prepare, run_analysis  # noqa: E402
 
 SAMPLES_DIR = ROOT / "samples"
+EXPERIMENTS_DIR = ROOT / "experiments" / "main"
 SAMPLES = {
-    "synthetic_hb_weekly_aggregated.csv": {
-        "en": "Synthetic weekly Hb means, 104 weeks, known shift from week 79 (CSV)",
-        "ar": "متوسطات Hb أسبوعية اصطناعية، 104 أسابيع، تحول معروف من الأسبوع 79 (CSV)",
-        "mapping": {"data_kind": "aggregated", "value_type": "mean"}},
-    "synthetic_hb_weekly_aggregated.xlsx": {
-        "en": "Same synthetic weekly Hb data as an Excel file",
-        "ar": "نفس بيانات Hb الأسبوعية الاصطناعية بصيغة Excel",
-        "mapping": {"data_kind": "aggregated", "value_type": "mean"}},
-    "synthetic_hb_records.csv": {
-        "en": "Synthetic individual Hb results (no identifiers), 40 weeks, shift from week 30",
-        "ar": "نتائج Hb فردية اصطناعية (بلا معرّفات)، 40 أسبوعًا، تحول من الأسبوع 30",
-        "mapping": {"data_kind": "records"}},
-    "synthetic_hb_weekly_messy.csv": {
-        "en": "Synthetic weekly Hb file with deliberate data-quality problems",
-        "ar": "ملف Hb أسبوعي اصطناعي يحتوي مشكلات جودة متعمدة",
-        "mapping": {"data_kind": "aggregated", "value_type": "mean"}},
+    "pulse_x_synthetic_hb_records.csv": {
+        "ar": "نتائج Hb فردية اصطناعية، 104 أسابيع، مع العمر والجنس والحمل، وتغيّر معروف في فئة 5–11 سنة من الأسبوع 79 (CSV)",
+        "en": "Synthetic individual Hb results with known change (CSV)"},
+    "pulse_x_synthetic_hb_records.xlsx": {
+        "ar": "البيانات الاصطناعية نفسها بصيغة Excel",
+        "en": "Same synthetic data as Excel"},
+    "pulse_x_synthetic_hb_weekly_means.csv": {
+        "ar": "متوسطات Hb أسبوعية اصطناعية لجميع الأعمار (بيانات مجمّعة)",
+        "en": "Synthetic weekly Hb means, all ages (aggregated)"},
+    "pulse_x_synthetic_hb_messy.csv": {
+        "ar": "ملف اصطناعي فيه أخطاء متعمدة لتجربة فحص جودة البيانات",
+        "en": "Synthetic file with deliberate data errors"},
 }
 MAX_ITEMS = 20
 
@@ -101,9 +99,7 @@ def samples():
 def load_sample(name):
     if name not in SAMPLES or not (SAMPLES_DIR / name).exists():
         return _err("Unknown sample", 404)
-    out = _register((SAMPLES_DIR / name).read_bytes(), name, synthetic_sample=True)
-    out["suggested_mapping"].update(SAMPLES[name]["mapping"])
-    return jsonify(out)
+    return jsonify(_register((SAMPLES_DIR / name).read_bytes(), name, synthetic_sample=True))
 
 
 @app.post("/engine/datasets")
@@ -125,12 +121,35 @@ def validate_dataset(ds_id):
     if ds is None:
         return _err("Dataset not found. Please upload it again.", 404)
     body = request.get_json(force=True, silent=True) or {}
-    cfg = body.get("config") or {}
-    _, report = validate(ds["df"], body.get("mapping") or {},
-                         float(cfg.get("outlier_threshold", 3.5)),
-                         cfg.get("duplicate_policy", "error"),
-                         bool(cfg.get("drop_exact_duplicates", False)))
-    return jsonify({"ok": True, "quality": _clean(report)})
+    try:
+        cfg = resolve_config(body.get("config") or {})
+    except ValueError as err:
+        return _err(str(err))
+    _, quality, groups = prepare(ds["df"], body.get("mapping") or {}, cfg)
+    return jsonify({"ok": True, "quality": _clean(quality), "groups": _clean(groups)})
+
+
+@app.get("/engine/reference")
+def reference():
+    return jsonify({"ok": True, "who_source": WHO_SOURCE,
+                    "age_groups": [{"key": k, "label_en": en, "label_ar": ar, "who_cutoff_g_l": c}
+                                   for k, en, ar, c in AGE_GROUPS],
+                    "pregnancy_cutoffs_g_l": {"1": 110, "2": 105, "3": 110}})
+
+
+@app.get("/engine/experiments")
+def experiments():
+    """Latest saved simulation experiment (research/experiments/main)."""
+    import json as _json
+
+    import pandas as pd
+    f = EXPERIMENTS_DIR / "results.csv"
+    if not f.exists():
+        return _err("No experiment results yet. Run: python scripts/run_experiments.py", 404)
+    df = pd.read_csv(f)
+    return jsonify({"ok": True, "results": _clean(df.to_dict(orient="records")),
+                    "manifest": _json.loads((EXPERIMENTS_DIR / "manifest.json").read_text()),
+                    "calibrations": _json.loads((EXPERIMENTS_DIR / "calibrations.json").read_text())})
 
 
 @app.post("/engine/analyses")

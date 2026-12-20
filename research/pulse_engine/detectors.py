@@ -102,3 +102,47 @@ def hybrid_or(alarm_ewma, alarm_cusum) -> np.ndarray:
     if a.shape != b.shape:
         raise ValueError("alarm arrays must have the same length")
     return a | b
+
+
+def hybrid_or_rule(z, lam: float, L: float, k: float, h: float, direction: str = "both",
+                   exact_limits: bool = True, reset_after_alarm: bool = True) -> dict:
+    """Hybrid OR rule (PULSE X definition).
+
+    Run an EWMA(λ, L) and a tabular CUSUM(k, h) side by side on the same
+    standardised series. Signal at period t when EITHER exceeds its own limit.
+    After a signal BOTH restart from zero (when reset_after_alarm is True).
+
+    It is a combination of two alarm rules, not a new statistic. Its limits
+    (L, h) are calibrated jointly so that the combined rule has the same
+    in-control ARL as EWMA and CUSUM alone (calibration.py).
+
+    Returns, per period, the two scores divided by their limits ("fraction of
+    limit": a signal means a value above 1), the alarm, and which part fired.
+    """
+    _check_direction(direction)
+    z = np.asarray(z, dtype=float)
+    T = z.size
+    ew_ratio = np.full(T, np.nan)
+    cu_ratio = np.full(T, np.nan)
+    alarm = np.zeros(T, dtype=bool)
+    source = np.full(T, "", dtype=object)
+    e, i, cp, cm = 0.0, 0, 0.0, 0.0
+    for t in range(T):
+        if not math.isfinite(z[t]):
+            continue
+        i += 1
+        e = lam * z[t] + (1 - lam) * e
+        c = (math.sqrt(lam / (2 - lam) * (1 - (1 - lam) ** (2 * i))) if exact_limits
+             else math.sqrt(lam / (2 - lam)))
+        s = e / c
+        es = abs(s) if direction == "both" else (s if direction == "up" else -s)
+        cp = max(0.0, cp + z[t] - k)
+        cm = max(0.0, cm - z[t] - k)
+        cs = max(cp, cm) if direction == "both" else (cp if direction == "up" else cm)
+        ew_ratio[t], cu_ratio[t] = es / L, cs / h
+        a_e, a_c = es > L, cs > h
+        alarm[t] = a_e or a_c
+        source[t] = "both" if (a_e and a_c) else "ewma" if a_e else "cusum" if a_c else ""
+        if alarm[t] and reset_after_alarm:
+            e, i, cp, cm = 0.0, 0, 0.0, 0.0
+    return {"ewma_ratio": ew_ratio, "cusum_ratio": cu_ratio, "alarm": alarm, "source": source}

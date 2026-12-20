@@ -48,11 +48,15 @@ def read_table(data: bytes, filename: str) -> pd.DataFrame:
 
 
 _PATTERNS = {
-    "date_col": r"(date|week|period|time|collected|day|month|تاريخ|أسبوع|اسبوع)",
-    "indicator_col": r"(indicator|test|analyte|code|parameter|مؤشر|فحص)",
-    "value_col": r"(value|mean|avg|average|count|result|level|قيمة|متوسط)",
-    "sample_size_col": r"(^n$|^n_|_n$|sample|size|n_tests|num_tests|tests$|denominator|عدد|حجم)",
     "label_col": r"(label|truth|true_shift|is_shift|signal_true)",
+    "pregnancy_col": r"(pregnan|trimester|حمل)",
+    "sample_size_col": r"(^n$|^n_|_n$|sample|size|n_tests|num_tests|tests$|denominator|عدد|حجم)",
+    "unit_col": r"(^unit|units$|_unit$|وحدة)",
+    "sex_col": r"(^sex|gender|جنس)",
+    "age_col": r"(^age|_age|age_|عمر)",
+    "date_col": r"(date|week|period|time|collected|day|month|تاريخ|أسبوع|اسبوع)",
+    "test_col": r"(test|analyte|indicator|parameter|code|فحص|مؤشر)",
+    "value_col": r"(hb|hgb|hemoglobin|haemoglobin|value|mean|result|level|قيمة|هيموغلوبين)",
 }
 
 
@@ -60,15 +64,19 @@ def suggest_mapping(columns: list[str]) -> dict:
     """Guess which column plays which role. The user always confirms the mapping."""
     used: set[str] = set()
     mapping: dict[str, str | None] = {}
-    for role in ("label_col", "sample_size_col", "date_col", "indicator_col", "value_col"):
+    for role, pattern in _PATTERNS.items():
         mapping[role] = None
         for col in columns:
             if col in used:
                 continue
-            if re.search(_PATTERNS[role], col.strip().lower()):
+            if re.search(pattern, col.strip().lower()):
                 mapping[role] = col
                 used.add(col)
                 break
+    mapping["data_kind"] = "aggregated" if mapping["sample_size_col"] else "records"
+    mapping["age_unit"] = "months" if mapping["age_col"] and "month" in mapping["age_col"].lower() \
+        else "years"
+    mapping["declared_unit"] = None if mapping["unit_col"] else "g/dL"
     return mapping
 
 
