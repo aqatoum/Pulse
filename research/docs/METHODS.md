@@ -1,0 +1,174 @@
+# PULSE X — methods, assumptions, sources and limitations
+
+PULSE X is a research and educational prototype for **JISETF 2027**
+(Jordan International Science, Engineering and Technology Fair). It analyses
+**hemoglobin (Hb) results that already exist**. It does not perform blood tests,
+does not diagnose any person and does not recommend treatment. It looks for
+unusual changes in **group averages** over time.
+
+Team: Osama Qatoum (أسامة قطوم), Zaid Jbour (زيد جبور), Ali Saeed (علي سعيد),
+supervised by an educational supervisor. Software was written with AI assistance;
+see [`AI_CONTRIBUTION_LOG.md`](../../AI_CONTRIBUTION_LOG.md).
+
+This file describes what the code does **now** (engine 0.1.0, PULSE X). Items
+marked **provisional** are starting values chosen so the prototype runs; they are
+team decisions still to be made and justified. Every exported result records the
+exact settings used.
+
+Two kinds of statements are kept apart:
+
+- **Published evidence** (section 12, with links): WHO cutoffs, the EWMA and CUSUM definitions and their textbook run lengths.
+- **Our own results** (section 10): produced by this software on synthetic data. They describe the methods under a model; they are not evidence about real populations.
+
+---
+
+## 1. Research question
+
+Does combining EWMA and CUSUM in a hybrid rule detect persistent changes in
+aggregated laboratory indicators (here: weekly mean Hb) better than either method
+alone, under different noise levels, missing-data rates and sample sizes, **when all
+three methods have the same false-alarm rate**?
+
+## 2. Units
+
+- Supported units: **g/dL** and **g/L** only. 1 g/dL = 10 g/L. Other units (for example mmol/L) are rejected and the rows are excluded with the reason recorded.
+- Internally every value is converted to g/L (`value_g_l`) and also to the chosen display unit (g/dL by default). WHO cutoffs are stored in g/L as published.
+- A unit/size mismatch check catches obvious mix-ups: a "g/L" value below 30 looks like g/dL, and a "g/dL" value above 30 looks like g/L. Those rows are **excluded and reported**, never silently "fixed" (adult Hb is about 120–170 g/L = 12–17 g/dL).
+- If the file has no unit column, the user must state the unit; otherwise the analysis is blocked.
+
+## 3. Age groups and WHO reference cutoffs (descriptive only)
+
+Source: WHO (2024) *Guideline on haemoglobin cutoffs to define anaemia in
+individuals and populations*, ISBN 978-92-4-008854-2, Table 2 (cutoffs in g/L).
+
+| Group (code) | WHO anaemia cutoff (Hb below) |
+|---|---|
+| under 6 months (`u6m`) | none given |
+| 6–23 months (`m6_23`) | 105 g/L |
+| 24–59 months (`m24_59`) | 110 g/L |
+| 5–11 years (`y5_11`) | 115 g/L |
+| 12–14 years (`y12_14`) | 120 g/L |
+| 15–65 years, women, not pregnant (`y15_65_f`) | 120 g/L |
+| 15–65 years, men (`y15_65_m`) | 130 g/L |
+| 15–65 years, sex not recorded (`y15_65_u`) | none applied |
+| over 65 years (`y65p`) | none given |
+| pregnancy, 1st / 2nd / 3rd trimester | 110 / 105 / 110 g/L |
+
+Rules in code (`pulse_engine/hb.py`):
+
+- Age in **months** is classified exactly. Age in whole **years**: 0 → `unknown` (cannot tell <6 months from 6–11 months), 1 → 6–23 months, 2–4 → 24–59 months, 5–11, 12–14, 15–65 (65 included), 66+ → over 65.
+- WHO lists 12–14 year-olds with one cutoff for both sexes; it is applied only when sex is recorded. Pregnant girls/women use the trimester cutoff.
+- Females 12–65 with no recorded pregnancy status: **not classified** by default (`pregnancy_policy = do_not_classify`), or treated as not pregnant if the team chooses `assume_not_pregnant` (**provisional**, team decision).
+- Altitude and smoking adjustments in the WHO guideline are **not applied** (no data on either).
+- **These cutoffs are used only to describe the data** ("share below the WHO cutoff"). They are never used as the statistical baseline and never used by the detectors.
+
+## 4. Clinical reference vs statistical baseline
+
+| | Clinical reference (WHO cutoff) | Statistical baseline |
+|---|---|---|
+| Question | Is one person's Hb below a published threshold? | Is this week's **group average** unusual compared with this population's own recent stable period? |
+| Comes from | Published guideline | The data's reference period |
+| Used by detectors | Never | Always |
+
+## 5. Data validation (nothing is silently repaired)
+
+Checks (each with a count, Arabic and English labels, and example rows):
+missing mapped columns or values, rows that are not Hb tests (`test_col`), invalid
+dates, non-numeric Hb, zero/negative Hb, unsupported or missing units, unit
+conversions, unit/size mismatch, invalid sample sizes, invalid sex, invalid
+pregnancy values, pregnancy recorded for males (ignored), unusable ages, invalid
+known-change labels, exact duplicate rows (kept by default, reported), repeated
+dates in aggregated data (block the analysis unless "keep first row" is chosen),
+statistical outliers (|modified z| > 3.5, **provisional**; reported only, never removed).
+
+Every excluded row has a recorded reason. Missing values are never replaced by zero
+or by a "normal" value.
+
+## 6. Aggregation and missing periods
+
+- Periods: ISO weeks (Monday start) or calendar months. Every period between the first and last date exists in the series.
+- Individual records → period value = mean Hb of the selected group; n = number of tests.
+- Aggregated input (one row per period) → used as provided; age groups are not possible.
+- A period with fewer than `min_n_per_period` = 10 tests (**provisional**) is treated as **missing**.
+- Missing periods are skipped; detectors keep their state; nothing is imputed; detection delay counts calendar periods.
+- **Minimum data for a separate age-group baseline:** at least 80 % of periods must have ≥ `min_n_per_period` tests (**provisional**). Otherwise the group is marked "not sufficient" and its analysis is refused, with a message suggesting all ages, monthly periods or more data.
+
+## 7. Statistical baseline
+
+- Reference (calibration) period: the first min(52, T/2) periods (**provisional**: one full year when possible so all seasons are included), or a user-chosen start/end or length.
+- Monitoring period: every period **after** the reference period. The baseline never uses monitoring data.
+- μ₀ = mean of observed reference-period values; σ₀ = sample SD (ddof = 1) of those values (option: 1.4826 × MAD). At least 8 observed reference periods; σ₀ = 0 is an error.
+- Stability check of the reference period: OLS slope with a 95 % CI and lag-1 autocorrelation; a CI excluding 0 or |r₁| > 0.3 (**provisional**) raises a warning.
+- Chart: the baseline is drawn as one horizontal line at μ₀ labelled "خط الأساس"; the shaded band μ₀ ± 2σ₀ is labelled "المدى المعتاد" (where most weekly means fall when nothing changes); the reference period is shaded and labelled "فترة المرجع". The band is a visual guide only; detectors use their own limits.
+- Synthetic changes, when injected, are added only **after** the baseline is estimated and only inside the monitoring period (enforced and tested).
+
+## 8. Detectors (on zₜ = (xₜ − μ₀) / σ₀)
+
+- **EWMA** (Roberts 1959): E₀ = 0, Eₜ = λzₜ + (1 − λ)Eₜ₋₁. Exact limit ±L·√(λ/(2−λ)·(1 − (1−λ)^{2i})), i = number of observed updates since start or last signal. λ = 0.2 (**provisional**).
+- **CUSUM** (Page 1954), two-sided tabular: C⁺ₜ = max(0, C⁺ₜ₋₁ + zₜ − k), C⁻ₜ = max(0, C⁻ₜ₋₁ − zₜ − k); signal when C > h. k = 0.5 (**provisional**, tuned to a 1σ₀ shift).
+- **Hybrid OR rule (PULSE X definition):** EWMA(λ, L_H) and CUSUM(k, h_H) run side by side on the same z; a signal at period t when **either** exceeds its own limit; after any signal **both** restart from zero. The chart shows each part as a fraction of its limit (a signal means a value above 1). It is a combination of two rules, not a new statistic. Related idea in the literature: combined Shewhart–CUSUM schemes (Lucas 1982).
+- All methods restart after a signal; direction = both (increase or decrease).
+
+## 9. Fair calibration (same false-alarm rate)
+
+All three methods are calibrated to the same in-control average run length
+ARL₀ = 104 weeks (**provisional**: on average one false alarm every two years when nothing changes; 24 months for monthly data).
+
+- Data used: only the reference period. In-control series are drawn by resampling the reference-period z values (bootstrap, default) or from N(0, 1).
+- For each simulated series the running maximum of each score gives the first-passage time for any threshold; bisection finds L and h with ARL₀ = target. Common random numbers, fixed seed 20261220, censoring at 10 × target, 2,000 series in the app (1,000 in experiments).
+- Hybrid: equal allocation — both parts are set to the same single-method ARL A; A is then solved so the OR rule's ARL₀ equals the target. Typical result: A ≈ 130, L_H ≈ 2.45–2.55 versus L ≈ 2.37–2.45, h_H ≈ 3.65–3.85 versus h ≈ 3.45–3.6.
+- Checks against published values (normal data, 4,000 runs, `tests/test_calibration.py`): two-sided CUSUM k = 0.5, h = 4 → ARL₀ ≈ 169 (published ≈ 168); EWMA λ = 0.2, L = 2.962 (asymptotic) → ≈ 504 (published 500, Lucas & Saccucci 1990).
+
+## 10. Simulation experiment (our results, synthetic data only)
+
+Script: `python scripts/run_experiments.py` → `experiments/main/` (results.csv,
+paired_delays.csv, calibrations.json, manifest.json, SUMMARY.md). Engine 0.1.0, run
+2026-12-20, 16.6 s.
+
+- Model: weekly mean Hb, μ = 130 g/L, between-week SD τ = 1 g/L, individual SD 10 or 14 g/L, n = 30 or 100 tests/week, missing weeks 0 / 10 / 20 %, step change 0 / −1 / −2 / −3 g/L starting at monitoring week 27; reference period 52 weeks (estimated per replicate); monitoring 104 weeks; detection window 52 weeks.
+- 1,000 replicates per cell (paired across methods, seed 2000); calibration on 1,000 independent null datasets per condition (seed 1000), including baseline estimation.
+- Reported: false-alarm rate per stable week, detection probability, mean and median delay, missing share, run time.
+
+Findings (full tables in `experiments/main/SUMMARY.md`):
+
+1. Calibration reached ARL₀ ≈ 104 (within ±1 SE) for all three methods in all four conditions.
+2. False alarms per stable week (no-change scenarios) were 0.013–0.017 for all methods, above 1/104 ≈ 0.0096, because the baseline is estimated from only 52 weeks. The three methods were similar.
+3. Detection probability within 52 weeks: 0.70–0.98 for −1 g/L, 0.95–1.00 for −2 g/L, ≥ 0.999 for −3 g/L.
+4. Hybrid minus single-method mean delay: 68 of 72 paired comparisons had a 95 % CI including 0. The 4 others (n = 100, −3 g/L, hybrid vs EWMA) favoured the hybrid by 0.12–0.18 weeks (about 1 day). The CIs are not adjusted for 72 comparisons. **This experiment does not show that the hybrid is better.**
+
+These are exploratory results of a prototype; the research protocol (primary
+endpoint, multiplicity control, practical-significance margin) has not been frozen.
+
+## 11. Data sources and the public dataset search
+
+- No identifiable patient data are used. All sample files in `research/samples/` are **synthetic** (seed 20261220) and say so in every row (`data_origin`) and in the app.
+- Public Hb datasets checked (2026-12-20):
+  - **NHANES 2017–2018 Complete Blood Count (CBC_J)**, US CDC/NCHS, variable `LBXHGB` (g/dL), ages 1+, US government public-domain data. Records have no examination date (only a 6-month period), so a weekly time series cannot be built. <https://wwwn.cdc.gov/Nchs/Nhanes/2017-2018/CBC_J.htm>
+  - **Mendeley Data, "Raw Hematological Dataset for Anemia Analysis and Classification"**, DOI 10.17632/tnswkb4bt8.1, Bangladesh, CC BY 4.0, ≈1,000 rows. No dates and units not stated. <https://data.mendeley.com/datasets/tnswkb4bt8/1>
+  - Kaggle anaemia datasets: licence or provenance unclear; not used.
+- Conclusion: no public Hb dataset with usable test dates was found, so the time-series work uses clearly labelled synthetic data. The cross-sectional sets could later serve only for unit/age checks, not for surveillance validation.
+- Public-data validation has therefore **not** been performed.
+
+## 12. References (published evidence)
+
+1. World Health Organization (2024). *Guideline on haemoglobin cutoffs to define anaemia in individuals and populations.* Geneva: WHO. ISBN 978-92-4-008854-2. <https://www.who.int/publications/i/item/9789240088542>
+2. Roberts, S. W. (1959). Control chart tests based on geometric moving averages. *Technometrics*, 1(3), 239–250. <https://www.jstor.org/stable/1271439>
+3. Page, E. S. (1954). Continuous inspection schemes. *Biometrika*, 41(1–2), 100–115. <https://academic.oup.com/biomet/issue/41/1-2>
+4. Lucas, J. M., & Saccucci, M. S. (1990). Exponentially weighted moving average control schemes: properties and enhancements. *Technometrics*, 32(1), 1–12. <https://www.stat.cmu.edu/technometrics/90-00/vol-32-01/v3201001.pdf>
+5. Lucas, J. M. (1982). Combined Shewhart–CUSUM quality control schemes. *Journal of Quality Technology*, 14(2), 51–59. <https://doi.org/10.1080/00224065.1982.11978790>
+6. Montgomery, D. C. *Introduction to Statistical Quality Control* (textbook; EWMA and CUSUM chapters, two-sided CUSUM ARL tables).
+
+Links were found by web search on 2026-12-20; this build environment could not open
+who.int, doi.org, cdc.gov or mendeley.com directly, so the team should click each link once.
+
+## 13. Limitations
+
+1. Synthetic data only; no real-world or public-data validation; no claim of outbreak or anaemia prediction.
+2. Constant baseline: no seasonality or trend model. Autocorrelation is checked but not modelled.
+3. σ₀ is the SD of period means; weeks with fewer tests are noisier than assumed (no n-adjusted standardisation).
+4. False-alarm rate in practice is above the target because μ₀, σ₀ are estimated from a short reference period.
+5. One hybrid rule (OR, equal allocation) is implemented; others (AND, CUSUM of EWMA) are not.
+6. Single-file results in the app describe one series only; they are not statistical comparisons.
+7. In "all ages" analyses of the sample file, the known change affects only the 5–11 group, so it is diluted; the label marks the change period for every row.
+8. Local, single-user, in-memory API; no authentication; not for deployment or real patient data.
+9. Arabic wording should be reviewed by a language reviewer and a science teacher; the team must be able to explain every statement.

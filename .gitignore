@@ -26,3 +26,9 @@ pnpm-debug.log*
 apps/pulse-portal/.env
 apps/pulse-portal/.env.*
 
+
+# Python (research engine)
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

@@ -1,0 +1,6 @@
+# PULSE research engine + local API (Prototype v0.1)
+numpy>=1.26
+pandas>=2.1
+openpyxl>=3.1      # Excel (.xlsx) read/write
+flask>=3.0         # local HTTP API used by the React portal
+pytest>=8.0        # automated tests
