@@ -1,33 +1,50 @@
-// PULSE Prototype v0.1 – Analysis workspace.
-// Upload -> map columns -> data quality -> settings -> run detectors -> compare -> export.
-// All calculations happen in the Python engine (research/); this page only displays results.
+// PULSE X – the student-facing app (Arabic only). Seven pages:
+// overview, upload, data validation, age groups & settings, statistical analysis,
+// results & comparison, export. All calculations happen in the Python engine
+// (research/pulse_engine) through the local API; this page only displays them.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { W } from "./i18n.js";
 import { engine } from "./api.js";
-import { AlarmTimeline, CusumChart, DETECTOR_COLORS, EwmaChart, fmt } from "./charts.jsx";
+import {
+  AgeBars, AlarmTimeline, BaselineChart, CusumChart, EwmaChart, HybridChart, TrendChart,
+} from "./charts.jsx";
+import {
+  COLORS, METHOD, PAGES, SEVERITY, TEAM, arMessage, num, pct, periodWord, periodsWord, reasonAr, whoReasonAr,
+} from "./text.js";
 import "./workspace.css";
 
-const TABS = ["overview", "data", "quality", "config", "results", "compare", "report"];
-
-const EMPTY_MAPPING = {
-  data_kind: "aggregated",
-  date_col: null,
-  indicator_col: null,
-  indicator_name: "HB",
-  value_col: null,
-  value_type: "mean",
-  sample_size_col: null,
-  label_col: null,
-  dayfirst: false,
+const DEFAULT_SETTINGS = {
+  group: "all",
+  period: "W",
+  analysis_unit: "g/dL",
+  min_n_per_period: 10,
+  pregnancy_policy: "do_not_classify",
+  duplicate_policy: "error",
+  baseline_n: "",
+  target_arl: "",
+  lambda: 0.2,
+  k: 0.5,
 };
 
-const clone = (o) => JSON.parse(JSON.stringify(o));
+function toConfig(s) {
+  return {
+    group: s.group,
+    period: s.period,
+    analysis_unit: s.analysis_unit,
+    min_n_per_period: Number(s.min_n_per_period) || 10,
+    pregnancy_policy: s.pregnancy_policy,
+    duplicate_policy: s.duplicate_policy,
+    baseline: { n_periods: s.baseline_n ? Number(s.baseline_n) : null },
+    calibration: { target_arl: s.target_arl ? Number(s.target_arl) : null },
+    ewma: { lambda: Number(s.lambda) },
+    cusum: { k: Number(s.k) },
+  };
+}
 
-function Card({ title, children, actions, wide }) {
+function Card({ title, children, wide, actions, className = "" }) {
   return (
-    <section className={`wsCard ${wide ? "wsWide" : ""}`}>
+    <section className={`pxCard${wide ? " wide" : ""} ${className}`}>
       {(title || actions) && (
-        <header className="wsCardHead">
+        <header className="pxCardHead">
           {title && <h3>{title}</h3>}
           {actions}
         </header>
@@ -37,299 +54,164 @@ function Card({ title, children, actions, wide }) {
   );
 }
 
-function Prov({ t }) {
-  return <span className="wsProv" title={t.provisional}>{t.provisional}</span>;
+function Tile({ label, value, sub, tone }) {
+  return (
+    <div className={`pxTile${tone ? ` ${tone}` : ""}`}>
+      <div className="pxTileLabel">{label}</div>
+      <div className="pxTileValue">{value}</div>
+      {sub && <div className="pxTileSub">{sub}</div>}
+    </div>
+  );
 }
 
-function Field({ label, children, hint, prov, t }) {
+function Field({ label, hint, children }) {
   return (
-    <label className="wsField">
-      <span className="wsFieldLabel">
-        {label} {prov && <Prov t={t} />}
-      </span>
+    <label className="pxField">
+      <span className="pxFieldLabel">{label}</span>
       {children}
-      {hint && <span className="wsHint">{hint}</span>}
+      {hint && <span className="pxHint">{hint}</span>}
     </label>
   );
 }
 
-function ColumnSelect({ value, onChange, columns, allowNone, noneLabel }) {
+function ColumnSelect({ value, columns, onChange, optional = true }) {
   return (
-    <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
-      {allowNone && <option value="">{noneLabel}</option>}
-      {!allowNone && !value && <option value="">—</option>}
-      {columns.map((c) => (
-        <option key={c} value={c}>{c}</option>
-      ))}
+    <select value={value || ""} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">{optional ? "— لا يوجد —" : "— اختر —"}</option>
+      {columns.map((c) => <option key={c} value={c}>{c}</option>)}
     </select>
   );
 }
 
-function Disclaimer({ t }) {
+function Synthetic() {
+  return <span className="pxSynth">بيانات اصطناعية</span>;
+}
+
+function Provisional() {
+  return <span className="pxProv" title="قيمة مبدئية: قرار يتخذه الفريق ويبرّره">مبدئي</span>;
+}
+
+/* ------------------------------------------------------------------ pages */
+
+function OverviewPage({ go, health }) {
   return (
-    <div className="wsNotice" role="note">
-      <b>{t.disclaimerTitle}</b>
-      <ul>
-        {t.disclaimer.map((d) => <li key={d}>{d}</li>)}
-      </ul>
-    </div>
-  );
-}
-
-function ErrorBox({ error, t }) {
-  if (!error) return null;
-  const msg = error === "ENGINE_UNREACHABLE" ? t.engineDown : error;
-  return <div className="wsError" role="alert">{msg}</div>;
-}
-
-export default function WorkspacePage({ lang = "ar" }) {
-  const t = W[lang] || W.en;
-  const [tab, setTab] = useState("overview");
-  const [engineOk, setEngineOk] = useState(null);
-  const [defaults, setDefaults] = useState(null);
-  const [notes, setNotes] = useState({});
-  const [samples, setSamples] = useState([]);
-  const [dataset, setDataset] = useState(null);
-  const [mapping, setMapping] = useState(EMPTY_MAPPING);
-  const [quality, setQuality] = useState(null);
-  const [config, setConfig] = useState(null);
-  const [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        await engine.health();
-        const d = await engine.defaults();
-        const s = await engine.samples();
-        setDefaults(d.config);
-        setConfig(clone(d.config));
-        setNotes(d.provisional_notes || {});
-        setSamples(s.samples || []);
-        setEngineOk(true);
-      } catch {
-        setEngineOk(false);
-      }
-    })();
-  }, []);
-
-  async function guarded(fn) {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(e.unreachable ? "ENGINE_UNREACHABLE" : e.message);
-      if (e.quality) setQuality(e.quality);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function acceptDataset(d) {
-    setDataset(d);
-    setMapping({ ...EMPTY_MAPPING, ...d.suggested_mapping });
-    setQuality(null);
-    setResult(null);
-    setTab("data");
-  }
-
-  const onUpload = (file) => guarded(async () => acceptDataset(await engine.upload(file)));
-  const onSample = (name) => guarded(async () => acceptDataset(await engine.loadSample(name)));
-
-  const qualityConfig = () => ({
-    duplicate_policy: config?.duplicate_policy,
-    drop_exact_duplicates: config?.drop_exact_duplicates,
-    outlier_threshold: config?.outlier_threshold,
-  });
-
-  const onValidate = () =>
-    guarded(async () => {
-      const r = await engine.validate(dataset.dataset_id, mapping, qualityConfig());
-      setQuality(r.quality);
-      const names = (r.quality.indicators || []).map((i) => i.name);
-      if (names.length && !names.includes(config.indicator)) setConfig((c) => ({ ...c, indicator: names[0] }));
-      setTab("quality");
-    });
-
-  const onRun = () =>
-    guarded(async () => {
-      const r = await engine.analyse(dataset.dataset_id, mapping, cleanConfig(config));
-      setResult(r.result);
-      setQuality(r.result.quality);
-      setTab("results");
-    });
-
-  const setCfg = (path, value) =>
-    setConfig((c) => {
-      const n = clone(c);
-      const keys = path.split(".");
-      let o = n;
-      keys.slice(0, -1).forEach((k) => (o = o[k]));
-      o[keys[keys.length - 1]] = value;
-      return n;
-    });
-
-  const enabled = {
-    overview: true,
-    data: !!dataset,
-    quality: !!quality,
-    config: !!quality?.ok,
-    results: !!result,
-    compare: !!result,
-    report: !!result,
-  };
-
-  return (
-    <div className="ws">
-      <div className="wsHero">
-        <div>
-          <h1>{t.title}</h1>
-          <p>{t.subtitle}</p>
-        </div>
-        <span className={`wsStatus ${engineOk ? "ok" : engineOk === false ? "bad" : ""}`}>
-          {engineOk ? t.engineOk : engineOk === false ? t.engineDown : "…"}
-        </span>
-      </div>
-
-      <nav className="wsTabs" role="tablist">
-        {TABS.map((k) => (
-          <button key={k} role="tab" aria-selected={tab === k} disabled={!enabled[k]}
-            className={`wsTab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>
-            {t.tabs[k]}
-          </button>
-        ))}
-      </nav>
-
-      <ErrorBox error={error} t={t} />
-
-      {tab === "overview" && (
-        <Overview t={t} samples={samples} onSample={onSample} result={result} busy={busy}
-          engineOk={engineOk} goto={setTab} />
-      )}
-      {tab === "data" && dataset && (
-        <DataPanel t={t} dataset={dataset} mapping={mapping} setMapping={setMapping}
-          onUpload={onUpload} onSample={onSample} samples={samples} onValidate={onValidate} busy={busy} />
-      )}
-      {tab === "data" && !dataset && (
-        <DataPanel t={t} dataset={null} onUpload={onUpload} onSample={onSample} samples={samples} busy={busy} />
-      )}
-      {tab === "quality" && quality && config && (
-        <QualityPanel t={t} quality={quality} config={config} setCfg={setCfg} onValidate={onValidate}
-          busy={busy} next={() => setTab("config")} mapping={mapping} />
-      )}
-      {tab === "config" && config && (
-        <ConfigPanel t={t} lang={lang} config={config} setCfg={setCfg} quality={quality} notes={notes}
-          mapping={mapping} onRun={onRun} busy={busy}
-          onReset={() => setConfig({ ...clone(defaults), indicator: config.indicator,
-            duplicate_policy: config.duplicate_policy, drop_exact_duplicates: config.drop_exact_duplicates })} />
-      )}
-      {tab === "results" && result && <ResultsPanel t={t} lang={lang} result={result} />}
-      {tab === "compare" && result && <ComparePanel t={t} lang={lang} result={result} />}
-      {tab === "report" && result && <ReportPanel t={t} result={result} />}
-    </div>
-  );
-}
-
-// Empty strings from inputs must not be sent as values.
-function cleanConfig(c) {
-  const n = clone(c);
-  ["start", "end", "n_periods"].forEach((k) => {
-    if (n.baseline[k] === "" || n.baseline[k] === undefined) n.baseline[k] = null;
-  });
-  if (n.baseline.n_periods !== null) n.baseline.n_periods = Number(n.baseline.n_periods);
-  if (!n.injection.onset) n.injection.onset = null;
-  return n;
-}
-
-// ---------------------------------------------------------------- Overview
-function Overview({ t, samples, onSample, result, busy, engineOk, goto }) {
-  const first = samples[0];
-  return (
-    <div className="wsGrid">
-      <Card title={t.workflow} wide>
-        <ol className="wsSteps">
-          {t.steps.map(([h, d], i) => (
-            <li key={h}>
-              <span className="wsStepNo">{i + 1}</span>
-              <div><b>{h}</b><div className="wsMuted">{d}</div></div>
-            </li>
-          ))}
-        </ol>
-        <div className="wsActions">
-          <button className="primaryBtn" disabled={!engineOk || busy || !first} onClick={() => onSample(first.name)}>
-            {t.start}
-          </button>
-          <button className="ghostBtn" disabled={!engineOk} onClick={() => goto("data")}>{t.upload}</button>
-        </div>
-      </Card>
-      <Card title={t.lastRun} wide>
-        {!result ? (
-          <p className="wsMuted">{t.noRun}</p>
-        ) : (
-          <div className="wsTiles">
-            <Tile label={t.indicator} value={result.indicator} />
-            <Tile label={t.monWindow} value={`${result.baseline.n_monitoring_periods} ${t.periods}`} />
-            {result.comparison.map((c) => (
-              <Tile key={c.detector} label={c.label_en} value={`${c.n_alarms}`} sub={t.m.n_alarms}
-                color={DETECTOR_COLORS[c.detector]} />
-            ))}
+    <div className="pxStack">
+      <section className="pxHero">
+        <div className="pxHeroText">
+          <div className="pxEyebrow">المعرض الأردني الدولي للعلوم والهندسة والتكنولوجيا · JISETF 2027</div>
+          <h1>PULSE X</h1>
+          <p className="pxLead">
+            نظام إحصائي للإنذار المبكر يراقب <b>متوسط الهيموغلوبين (Hb)</b> في المجتمع أسبوعًا بعد أسبوع،
+            وينبّه عندما يبتعد المتوسط عن مستواه المعتاد.
+          </p>
+          <div className="pxHeroActions">
+            <button className="pxBtn primary" onClick={() => go("upload")}>ابدأ التحليل</button>
+            <span className={`pxStatus ${health ? "ok" : "bad"}`}>
+              {health ? `محرك التحليل متصل (الإصدار ${health.engine_version})` : "محرك التحليل غير متصل"}
+            </span>
           </div>
-        )}
-      </Card>
-      <Card wide><Disclaimer t={t} /></Card>
-    </div>
-  );
-}
+        </div>
+        <div className="pxHeroArt" aria-hidden="true">
+          <svg viewBox="0 0 320 180">
+            <rect x="0" y="0" width="320" height="180" rx="16" fill="#f8fafc" />
+            <rect x="18" y="20" width="120" height="140" fill="rgba(100,116,139,.10)" />
+            <rect x="18" y="66" width="284" height="40" fill="rgba(15,118,110,.14)" />
+            <line x1="18" x2="302" y1="86" y2="86" stroke="#0f766e" strokeWidth="3" />
+            <polyline fill="none" stroke="#1e293b" strokeWidth="2.5" strokeLinejoin="round"
+              points="18,84 38,78 58,92 78,82 98,88 118,80 138,90 158,84 178,92 198,98 218,104 238,112 258,116 278,122 302,126" />
+            <circle cx="258" cy="116" r="6" fill="#dc2626" stroke="#fff" strokeWidth="2" />
+            <circle cx="278" cy="122" r="6" fill="#dc2626" stroke="#fff" strokeWidth="2" />
+            <circle cx="302" cy="126" r="6" fill="#dc2626" stroke="#fff" strokeWidth="2" />
+          </svg>
+        </div>
+      </section>
 
-function Tile({ label, value, sub, color }) {
-  return (
-    <div className="wsTile">
-      <div className="wsTileLabel">
-        {color && <span className="wsSwatch" style={{ background: color }} />}
-        {label}
+      <div className="pxGrid">
+        <Card title="سؤال البحث" wide>
+          <p className="pxQuestion">
+            هل يؤدي دمج طريقتي <b>EWMA</b> و<b>CUSUM</b> في طريقة هجينة إلى اكتشاف التغيّرات المستمرة
+            في متوسطات نتائج المختبر بشكل أفضل من كل طريقة وحدها، عند اختلاف مستوى التذبذب ونسبة البيانات
+            المفقودة وحجم العينة؟
+          </p>
+        </Card>
+
+        <Card title="كيف يعمل" wide>
+          <ol className="pxFlow">
+            <li><span>1</span><b>البيانات</b><small>نتائج Hb موجودة مسبقًا، بلا أسماء</small></li>
+            <li><span>2</span><b>خط الأساس</b><small>المتوسط المعتاد من فترة مرجع مستقرة</small></li>
+            <li><span>3</span><b>المراقبة</b><small>EWMA و CUSUM والطريقة الهجينة</small></li>
+            <li><span>4</span><b>المقارنة</b><small>بالمعدل نفسه من الإنذارات الكاذبة</small></li>
+          </ol>
+        </Card>
+
+        <Card title="أربعة مفاهيم">
+          <dl className="pxTerms">
+            <dt>خط الأساس</dt><dd>المتوسط المعتاد، محسوبًا من فترة سابقة مستقرة.</dd>
+            <dt>الإشارة</dt><dd>تنبيه بأن المتوسط ابتعد عن المعتاد بشكل غير عادي.</dd>
+            <dt>الإنذار الكاذب</dt><dd>إشارة ظهرت مع أنه لم يحدث تغيّر حقيقي.</dd>
+            <dt>زمن الاكتشاف</dt><dd>عدد الأسابيع من بداية التغيّر حتى أول إشارة.</dd>
+          </dl>
+        </Card>
+
+        <Card title="حدود المشروع">
+          <ul className="pxLimits">
+            <li>لا يُجري فحوص دم، بل يحلل نتائج موجودة.</li>
+            <li>يرصد متوسطات المجموعات فقط، <b>ولا يشخّص أي شخص</b> ولا يوصي بعلاج.</li>
+            <li>الإشارة تغيّر إحصائي، وليست حدثًا صحيًا مؤكدًا.</li>
+            <li>البيانات التجريبية اصطناعية وموسومة بوضوح.</li>
+          </ul>
+        </Card>
+
+        <Card title="فريق المشروع" wide>
+          <div className="pxTeam">
+            {TEAM.map((name) => (
+              <div className="pxMember" key={name}>
+                <span className="pxAvatar">{name.slice(0, 1)}</span>
+                <span>{name}</span>
+              </div>
+            ))}
+            <div className="pxMember supervisor">
+              <span className="pxAvatar">م</span>
+              <span>بإشراف مشرف تربوي</span>
+            </div>
+          </div>
+          <p className="pxSmall pxMuted">
+            استُخدمت أدوات الذكاء الاصطناعي في بناء البرمجيات، وكل استخدام موثّق في سجل الإفصاح (AI_CONTRIBUTION_LOG.md).
+          </p>
+        </Card>
       </div>
-      <div className="wsTileValue">{value}</div>
-      {sub && <div className="wsMuted wsSmall">{sub}</div>}
     </div>
   );
 }
 
-// ---------------------------------------------------------------- Data & mapping
-function DataPanel({ t, dataset, mapping, setMapping, onUpload, onSample, samples, onValidate, busy }) {
-  const inputRef = useRef(null);
+function UploadPage({ samples, dataset, mapping, setMapping, onFile, onSample, onValidate, busy }) {
+  const fileRef = useRef(null);
   const [drag, setDrag] = useState(false);
-  const set = (k, v) => setMapping((m) => ({ ...m, [k]: v }));
   const cols = dataset?.columns || [];
-  const canValidate = mapping?.date_col && mapping?.value_col;
+  const set = (k) => (v) => setMapping((m) => ({ ...m, [k]: v }));
+  const kind = mapping?.data_kind || "records";
+
   return (
-    <div className="wsGrid">
-      <Card title={t.upload}>
-        <div className={`wsDrop ${drag ? "drag" : ""}`} onClick={() => inputRef.current?.click()}
+    <div className="pxGrid">
+      <Card title="ارفع ملف نتائج Hb">
+        <div className={`pxDrop${drag ? " drag" : ""}`}
+          onClick={() => fileRef.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) onUpload(f); }}
-          role="button" tabIndex={0}
-          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && inputRef.current?.click()}>
-          {t.uploadHint}
-          <input ref={inputRef} type="file" accept=".csv,.txt,.xlsx,.xlsm" hidden
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = ""; }} />
+          onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]); }}>
+          <b>اسحب الملف إلى هنا أو انقر للاختيار</b>
+          <span>CSV أو Excel (xlsx)، بحد أقصى 20 ميغابايت</span>
+          <input ref={fileRef} type="file" accept=".csv,.xlsx" hidden onChange={(e) => e.target.files[0] && onFile(e.target.files[0])} />
         </div>
-        {dataset && (
-          <p className="wsSmall">
-            {t.file}: <b>{dataset.filename}</b> · {dataset.n_rows} {t.rows}
-            {dataset.synthetic_sample && <span className="wsSynth">{t.syntheticTag}</span>}
-          </p>
-        )}
+        <p className="pxSmall pxMuted">لا ترفع أي بيانات تحتوي أسماء أو أرقامًا تعريفية للأشخاص.</p>
       </Card>
-      <Card title={t.samples}>
-        <ul className="wsSampleList">
+
+      <Card title="أو جرّب ملفًا جاهزًا">
+        <ul className="pxSamples">
           {samples.map((s) => (
             <li key={s.name}>
-              <button className="linkBtn" disabled={busy} onClick={() => onSample(s.name)}>{s.name}</button>
-              <span className="wsSynth">{t.syntheticTag}</span>
-              <div className="wsMuted wsSmall">{t === W.ar ? s.label_ar : s.label_en}</div>
+              <button className="pxBtn ghost" disabled={busy} onClick={() => onSample(s.name)}>{s.label_ar}</button>
+              {s.synthetic && <Synthetic />}
             </li>
           ))}
         </ul>
@@ -337,67 +219,67 @@ function DataPanel({ t, dataset, mapping, setMapping, onUpload, onSample, sample
 
       {dataset && (
         <>
-          <Card title={t.preview} wide>
-            <div className="wsTableWrap">
-              <table className="wsTable">
+          <Card title="معاينة الملف" wide actions={
+            <span className="pxSmall pxMuted" dir="ltr">{dataset.filename} · {dataset.n_rows.toLocaleString("en")} صفًا</span>
+          }>
+            {dataset.synthetic_sample && <div className="pxNotice">هذا الملف <b>اصطناعي</b>: أُنشئ بالحاسوب لأغراض التجربة، وليس بيانات أشخاص حقيقيين.</div>}
+            <div className="pxTableWrap">
+              <table className="pxTable" dir="ltr">
                 <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
                 <tbody>
-                  {dataset.preview.map((row, i) => (
-                    <tr key={i}>{cols.map((c) => <td key={c} className={row[c] === null ? "wsNull" : ""}>{row[c] ?? "∅"}</td>)}</tr>
+                  {dataset.preview.slice(0, 8).map((r, i) => (
+                    <tr key={i}>{cols.map((c) => <td key={c} className={r[c] === null ? "pxNull" : ""}>{r[c] ?? "—"}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </Card>
-          <Card title={t.mapping} wide>
-            <div className="wsFormGrid">
-              <Field label={t.dataKind} t={t}>
-                <select value={mapping.data_kind} onChange={(e) => set("data_kind", e.target.value)}>
-                  <option value="aggregated">{t.kindAggregated}</option>
-                  <option value="records">{t.kindRecords}</option>
+
+          <Card title="ربط الأعمدة" wide>
+            <p className="pxSmall pxMuted">أخبر البرنامج ماذا يعني كل عمود. اقترحنا ربطًا تلقائيًا، راجعه قبل المتابعة.</p>
+            <div className="pxForm">
+              <Field label="نوع البيانات">
+                <select value={kind} onChange={(e) => set("data_kind")(e.target.value)}>
+                  <option value="records">نتائج فردية (صف لكل فحص)</option>
+                  <option value="aggregated">متوسطات مجمّعة (صف لكل فترة)</option>
                 </select>
               </Field>
-              <Field label={t.dateCol} t={t}>
-                <ColumnSelect value={mapping.date_col} onChange={(v) => set("date_col", v)} columns={cols} />
+              <Field label="التاريخ *"><ColumnSelect value={mapping.date_col} columns={cols} onChange={set("date_col")} optional={false} /></Field>
+              <Field label={kind === "aggregated" ? "متوسط Hb *" : "قيمة Hb *"}><ColumnSelect value={mapping.value_col} columns={cols} onChange={set("value_col")} optional={false} /></Field>
+              <Field label="عمود الوحدة" hint="إن لم يوجد، اختر الوحدة في الحقل التالي">
+                <ColumnSelect value={mapping.unit_col} columns={cols} onChange={set("unit_col")} />
               </Field>
-              <Field label={t.indicatorCol} t={t}>
-                <ColumnSelect value={mapping.indicator_col} onChange={(v) => set("indicator_col", v)}
-                  columns={cols} allowNone noneLabel={t.indicatorNone} />
+              <Field label="وحدة الملف (إن لم يوجد عمود وحدة)">
+                <select value={mapping.declared_unit || ""} onChange={(e) => set("declared_unit")(e.target.value || null)} disabled={!!mapping.unit_col}>
+                  <option value="">—</option>
+                  <option value="g/dL">g/dL</option>
+                  <option value="g/L">g/L</option>
+                </select>
               </Field>
-              {!mapping.indicator_col && (
-                <Field label={t.indicatorName} t={t}>
-                  <input value={mapping.indicator_name || ""} onChange={(e) => set("indicator_name", e.target.value)} />
-                </Field>
-              )}
-              <Field label={t.valueCol} t={t}>
-                <ColumnSelect value={mapping.value_col} onChange={(v) => set("value_col", v)} columns={cols} />
+              <Field label="اسم الفحص" hint="تُستبعد الصفوف التي ليست Hb">
+                <ColumnSelect value={mapping.test_col} columns={cols} onChange={set("test_col")} />
               </Field>
-              {mapping.data_kind === "aggregated" && (
+              {kind === "records" ? (
                 <>
-                  <Field label={t.valueType} t={t}>
-                    <select value={mapping.value_type} onChange={(e) => set("value_type", e.target.value)}>
-                      <option value="mean">{t.vtMean}</option>
-                      <option value="count">{t.vtCount}</option>
+                  <Field label="العمر"><ColumnSelect value={mapping.age_col} columns={cols} onChange={set("age_col")} /></Field>
+                  <Field label="وحدة العمر">
+                    <select value={mapping.age_unit || "years"} onChange={(e) => set("age_unit")(e.target.value)}>
+                      <option value="years">سنوات</option>
+                      <option value="months">أشهر</option>
                     </select>
                   </Field>
-                  <Field label={t.sampleCol} t={t}>
-                    <ColumnSelect value={mapping.sample_size_col} onChange={(v) => set("sample_size_col", v)}
-                      columns={cols} allowNone noneLabel={t.none} />
-                  </Field>
+                  <Field label="الجنس"><ColumnSelect value={mapping.sex_col} columns={cols} onChange={set("sex_col")} /></Field>
+                  <Field label="حالة الحمل" hint="0 = غير حامل، 1–3 = الثلث"><ColumnSelect value={mapping.pregnancy_col} columns={cols} onChange={set("pregnancy_col")} /></Field>
                 </>
+              ) : (
+                <Field label="عدد الفحوص في الفترة"><ColumnSelect value={mapping.sample_size_col} columns={cols} onChange={set("sample_size_col")} /></Field>
               )}
-              <Field label={t.labelCol} t={t}>
-                <ColumnSelect value={mapping.label_col} onChange={(v) => set("label_col", v)} columns={cols}
-                  allowNone noneLabel={t.none} />
+              <Field label="التغيّر المعروف (اختياري)" hint="للبيانات الاصطناعية فقط: 1 بعد بدء التغيّر">
+                <ColumnSelect value={mapping.label_col} columns={cols} onChange={set("label_col")} />
               </Field>
-              <label className="wsCheck">
-                <input type="checkbox" checked={!!mapping.dayfirst} onChange={(e) => set("dayfirst", e.target.checked)} />
-                {t.dayfirst}
-              </label>
             </div>
-            <p className="wsMuted wsSmall">{t.kindNote}</p>
-            <div className="wsActions">
-              <button className="primaryBtn" disabled={!canValidate || busy} onClick={onValidate}>{t.validate}</button>
+            <div className="pxActions">
+              <button className="pxBtn primary" disabled={busy} onClick={onValidate}>افحص البيانات</button>
             </div>
           </Card>
         </>
@@ -406,277 +288,316 @@ function DataPanel({ t, dataset, mapping, setMapping, onUpload, onSample, sample
   );
 }
 
-// ---------------------------------------------------------------- Quality
-function QualityPanel({ t, quality, config, setCfg, onValidate, busy, next, mapping }) {
-  const lang = t === W.ar ? "ar" : "en";
+function QualityPage({ validation, go }) {
+  const q = validation.quality;
+  const checks = q.checks || [];
+  const shown = checks.filter((c) => c.severity !== "ok" || c.count > 0);
+  const passed = checks.length - shown.length;
   return (
-    <div className="wsGrid">
-      <Card title={t.qualityTitle} wide>
-        <div className="wsTiles">
-          <Tile label={t.totalRows} value={quality.n_rows} />
-          <Tile label={t.usableRows} value={quality.n_usable_rows ?? "—"} />
-          <Tile label={t.excludedRows} value={quality.n_excluded_rows ?? "—"} />
+    <div className="pxGrid">
+      <Card title="ملخص البيانات الأصلية" wide>
+        <div className="pxTiles">
+          <Tile label="عدد الصفوف" value={q.n_rows?.toLocaleString("en")} />
+          <Tile label="صفوف صالحة للتحليل" value={q.n_usable_rows?.toLocaleString("en")} tone="good" />
+          <Tile label="صفوف مستبعدة (مع السبب)" value={q.n_excluded_rows?.toLocaleString("en")} tone={q.n_excluded_rows ? "warn" : ""} />
+          <Tile label="الفترة الزمنية" value={q.date_range ? <span dir="ltr">{q.date_range[0]} → {q.date_range[1]}</span> : "—"} />
+          <Tile label="الوحدات في الملف" value={<span dir="ltr">{Object.entries(q.units_found || {}).map(([u, n]) => `${u}: ${n}`).join(" · ") || "—"}</span>} sub={`تُحوَّل كلها إلى ${q.analysis_unit} (1 g/dL = 10 g/L)`} />
         </div>
-        {quality.blocking_errors?.length > 0 && (
-          <div className="wsError" role="alert">
-            <b>{t.blocking}</b>
-            <ul>{quality.blocking_errors.map((e) => <li key={e}>{e}</li>)}</ul>
-          </div>
-        )}
-        <div className="wsTableWrap">
-          <table className="wsTable">
-            <thead><tr><th>{t.check}</th><th>{t.count}</th><th>{t.severity}</th><th>{t.examples}</th><th>{t.note}</th></tr></thead>
+      </Card>
+
+      {q.blocking_errors?.length > 0 && (
+        <Card title="أخطاء تمنع التحليل" wide>
+          <ul className="pxErrorList">{q.blocking_errors.map((e, i) => <li key={i}>{arMessage(e)}</li>)}</ul>
+          <div className="pxActions"><button className="pxBtn" onClick={() => go("upload")}>عُد إلى ربط الأعمدة</button></div>
+        </Card>
+      )}
+
+      <Card title="نتائج الفحص" wide actions={<span className="pxSmall pxMuted">{passed} فحصًا آخر بلا مشكلات</span>}>
+        <div className="pxTableWrap">
+          <table className="pxTable">
+            <thead><tr><th>الفحص</th><th>الحالة</th><th className="pxNum">العدد</th><th>ملاحظة</th></tr></thead>
             <tbody>
-              {quality.checks.map((c) => (
+              {shown.map((c) => (
                 <tr key={c.key}>
-                  <td>{lang === "ar" ? c.label_ar : c.label_en}</td>
-                  <td className="wsNum">{c.count}</td>
-                  <td><span className={`wsBadge ${c.severity}`}>{t.sev[c.severity] || c.severity}</span></td>
-                  <td className="wsSmall">{c.example_rows.join(", ")}</td>
-                  <td className="wsSmall">{c.note}</td>
+                  <td>{c.label_ar}</td>
+                  <td><span className={`pxBadge ${c.severity}`}>{SEVERITY[c.severity] || c.severity}</span></td>
+                  <td className="pxNum">{c.count.toLocaleString("en")}</td>
+                  <td className="pxMuted">{c.note_ar || ""}</td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan={4}>لم تُكتشف أي مشكلة.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {Object.keys(q.exclusion_reasons || {}).length > 0 && (
+          <>
+            <h4 className="pxSub">أسباب الاستبعاد</h4>
+            <ul className="pxPlain">
+              {Object.entries(q.exclusion_reasons).map(([r, n]) => <li key={r}>{reasonAr(r)}: <b>{n}</b></li>)}
+            </ul>
+          </>
+        )}
+        {q.warnings?.length > 0 && <ul className="pxWarnList">{q.warnings.map((w, i) => <li key={i}>{arMessage(w)}</li>)}</ul>}
+        <p className="pxSmall pxMuted">
+          لا يملأ البرنامج أي قيمة مفقودة بصفر أو بقيمة «طبيعية»، ولا يحذف أي صف دون تسجيل السبب.
+          القيم الشاذة إحصائيًا تُعرض للمراجعة ولا تُحذف.
+        </p>
+        <div className="pxActions">
+          <button className="pxBtn primary" disabled={!q.ok} onClick={() => go("settings")}>التالي: الفئات العمرية والإعدادات</button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function SettingsPage({ validation, settings, setSettings, onRun, busy, reference, kind }) {
+  const g = validation.groups;
+  const set = (k) => (e) => setSettings((s) => ({ ...s, [k]: e.target.value }));
+  const unit = settings.analysis_unit;
+  const toUnit = (gl) => (gl === null || gl === undefined ? null : unit === "g/dL" ? gl / 10 : gl);
+  const who = Object.fromEntries((g.who_reference?.groups || []).map((r) => [r.group, r]));
+  const suff = g.sufficiency || [];
+  const dist = (g.distribution || []).filter((r) => r.n > 0);
+  const per = periodWord(settings.period);
+
+  return (
+    <div className="pxGrid">
+      {kind === "records" && dist.length > 0 && (
+        <Card title="توزيع الأعمار">
+          <AgeBars rows={dist} />
+        </Card>
+      )}
+
+      <Card title="هل تكفي البيانات لكل فئة؟">
+        <p className="pxSmall pxMuted">
+          نحسب خط أساس مستقلًا لفئة فقط إذا كان في {pct(0.8)} على الأقل من الفترات {settings.min_n_per_period} فحوص أو أكثر.
+        </p>
+        <div className="pxTableWrap">
+          <table className="pxTable">
+            <thead><tr><th>الفئة</th><th className="pxNum">الفحوص</th><th className="pxNum">الوسيط لكل {per}</th><th className="pxNum">فترات كافية</th><th>الحكم</th></tr></thead>
+            <tbody>
+              {suff.map((r) => (
+                <tr key={r.group}>
+                  <td>{r.label_ar}</td>
+                  <td className="pxNum">{r.n_records?.toLocaleString("en")}</td>
+                  <td className="pxNum">{num(r.median_n_per_period, 0)}</td>
+                  <td className="pxNum">{pct(r.share_periods_ok)}</td>
+                  <td><span className={`pxBadge ${r.sufficient ? "ok" : "warning"}`}>{r.sufficient ? "كافية" : "غير كافية"}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {quality.warnings?.length > 0 && (
-          <ul className="wsWarnList">{quality.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-        )}
-      </Card>
-      <Card title={t.indicatorsFound}>
-        <table className="wsTable">
-          <tbody>
-            {(quality.indicators || []).map((i) => (
-              <tr key={i.name}><td><b>{i.name}</b></td><td>{i.rows} {t.rows}</td><td className="wsSmall">{i.first_date} → {i.last_date}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-      <Card title={t.revalidate}>
-        {mapping.data_kind === "aggregated" ? (
-          <Field label={t.dupPolicy} t={t}>
-            <select value={config.duplicate_policy} onChange={(e) => setCfg("duplicate_policy", e.target.value)}>
-              <option value="error">{t.dupError}</option>
-              <option value="first">{t.dupFirst}</option>
-            </select>
-          </Field>
-        ) : (
-          <label className="wsCheck">
-            <input type="checkbox" checked={config.drop_exact_duplicates}
-              onChange={(e) => setCfg("drop_exact_duplicates", e.target.checked)} />
-            {t.dropExact}
-          </label>
-        )}
-        <Field label={t.outlierThr} t={t} prov>
-          <input type="number" step="0.1" min="1" value={config.outlier_threshold}
-            onChange={(e) => setCfg("outlier_threshold", Number(e.target.value))} />
-        </Field>
-        <div className="wsActions">
-          <button className="ghostBtn" disabled={busy} onClick={onValidate}>{t.revalidate}</button>
-          <button className="primaryBtn" disabled={!quality.ok} onClick={next}>{t.toConfig}</button>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- Config
-function Num({ value, onChange, step = "0.1", min }) {
-  return <input type="number" step={step} min={min} value={value ?? ""}
-    onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} />;
-}
-
-function ConfigPanel({ t, config, setCfg, quality, notes, mapping, onRun, onReset, busy }) {
-  const names = (quality?.indicators || []).map((i) => i.name);
-  const note = (k) => notes[k];
-  const canRate = mapping.data_kind === "aggregated" && mapping.sample_size_col;
-  return (
-    <div className="wsGrid">
-      <Card title={t.general}>
-        <Field label={t.indicator} t={t}>
-          <select value={config.indicator || ""} onChange={(e) => setCfg("indicator", e.target.value)}>
-            {names.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </Field>
-        <Field label={t.period} t={t} prov hint={note("period")}>
-          <select value={config.period} onChange={(e) => setCfg("period", e.target.value)}>
-            <option value="W">{t.weekly}</option>
-            <option value="M">{t.monthly}</option>
-          </select>
-        </Field>
-        <Field label={t.statistic} t={t}>
-          <select value={config.statistic} onChange={(e) => setCfg("statistic", e.target.value)}>
-            <option value="value">{t.statValue}</option>
-            {canRate && <option value="rate">{t.statRate}</option>}
-          </select>
-        </Field>
-        <Field label={t.direction} t={t} prov>
-          <select value={config.direction} onChange={(e) => setCfg("direction", e.target.value)}>
-            <option value="both">{t.dirBoth}</option>
-            <option value="up">{t.dirUp}</option>
-            <option value="down">{t.dirDown}</option>
-          </select>
-        </Field>
-        <p className="wsMuted wsSmall">{t.missingPolicy}</p>
       </Card>
 
-      <Card title={t.baseline}>
-        <p className="wsMuted wsSmall">{t.baselineNote}</p>
-        <div className="wsFormGrid two">
-          <Field label={t.bStart} t={t}>
-            <input type="date" value={config.baseline.start || ""} onChange={(e) => setCfg("baseline.start", e.target.value)} />
-          </Field>
-          <Field label={t.bEnd} t={t}>
-            <input type="date" value={config.baseline.end || ""} onChange={(e) => setCfg("baseline.end", e.target.value)} />
-          </Field>
-          <Field label={t.bN} t={t} prov hint={t.bNHint}>
-            <Num step="1" min="2" value={config.baseline.n_periods} onChange={(v) => setCfg("baseline.n_periods", v)} />
-          </Field>
-          <Field label={t.bMethod} t={t} prov hint={note("baseline.method")}>
-            <select value={config.baseline.method} onChange={(e) => setCfg("baseline.method", e.target.value)}>
-              <option value="sd">{t.bSd}</option>
-              <option value="mad">{t.bMad}</option>
-            </select>
-          </Field>
-          <Field label={t.bMin} t={t} prov>
-            <Num step="1" min="2" value={config.baseline.min_observed} onChange={(v) => setCfg("baseline.min_observed", v)} />
-          </Field>
-        </div>
-      </Card>
-
-      <Card title={t.ewma}>
-        <div className="wsFormGrid two">
-          <Field label={t.lambda} t={t} prov hint={note("ewma.lambda")}>
-            <Num step="0.05" min="0.01" value={config.ewma.lambda} onChange={(v) => setCfg("ewma.lambda", v)} />
-          </Field>
-          <Field label={t.L} t={t} prov hint={note("ewma.L")}>
-            <Num step="0.1" min="0.1" value={config.ewma.L} onChange={(v) => setCfg("ewma.L", v)} />
-          </Field>
-        </div>
-        <label className="wsCheck"><input type="checkbox" checked={config.ewma.exact_limits}
-          onChange={(e) => setCfg("ewma.exact_limits", e.target.checked)} />{t.exact}</label>
-        <label className="wsCheck"><input type="checkbox" checked={config.ewma.reset_after_alarm}
-          onChange={(e) => setCfg("ewma.reset_after_alarm", e.target.checked)} />{t.reset} <Prov t={t} /></label>
-      </Card>
-
-      <Card title={t.cusum}>
-        <div className="wsFormGrid two">
-          <Field label={t.k} t={t} prov hint={note("cusum.k")}>
-            <Num step="0.1" min="0" value={config.cusum.k} onChange={(v) => setCfg("cusum.k", v)} />
-          </Field>
-          <Field label={t.h} t={t} prov hint={note("cusum.h")}>
-            <Num step="0.1" min="0.1" value={config.cusum.h} onChange={(v) => setCfg("cusum.h", v)} />
-          </Field>
-        </div>
-        <label className="wsCheck"><input type="checkbox" checked={config.cusum.reset_after_alarm}
-          onChange={(e) => setCfg("cusum.reset_after_alarm", e.target.checked)} />{t.reset} <Prov t={t} /></label>
-      </Card>
-
-      <Card title={t.hybrid}>
-        <label className="wsCheck"><input type="checkbox" checked={config.hybrid_or.enabled}
-          onChange={(e) => setCfg("hybrid_or.enabled", e.target.checked)} />{t.hybridOn}</label>
-        <p className="wsExperimental">{t.hybridNote}</p>
-      </Card>
-
-      <Card title={t.injection}>
-        <label className="wsCheck"><input type="checkbox" checked={config.injection.enabled}
-          onChange={(e) => setCfg("injection.enabled", e.target.checked)} />{t.injOn}</label>
-        {config.injection.enabled && (
-          <div className="wsFormGrid two">
-            <Field label={t.injSize} t={t}>
-              <Num step="0.25" value={config.injection.shift_sd} onChange={(v) => setCfg("injection.shift_sd", v)} />
-            </Field>
-            <Field label={t.injOnset} t={t}>
-              <input type="date" value={config.injection.onset || ""} onChange={(e) => setCfg("injection.onset", e.target.value)} />
-            </Field>
+      {kind === "records" && (
+        <Card title="حدود فقر الدم من منظمة الصحة العالمية (للوصف فقط)" wide>
+          <p className="pxSmall pxMuted">
+            هذه حدود سريرية لوصف البيانات. <b>لا تستخدمها طرق الرصد</b>، ولا تحل محل خط الأساس الإحصائي.
+          </p>
+          <div className="pxTableWrap">
+            <table className="pxTable">
+              <thead><tr><th>الفئة</th><th className="pxNum">الحد ({unit})</th><th className="pxNum">صُنّفت</th><th className="pxNum">أقل من الحد</th><th>لم تُصنَّف</th></tr></thead>
+              <tbody>
+                {(reference?.age_groups || []).filter((a) => who[a.key]).map((a) => {
+                  const r = who[a.key];
+                  return (
+                    <tr key={a.key}>
+                      <td>{a.label_ar}</td>
+                      <td className="pxNum">{a.who_cutoff_g_l ? `< ${num(toUnit(a.who_cutoff_g_l), unit === "g/dL" ? 1 : 0)}` : "لا يوجد"}</td>
+                      <td className="pxNum">{r.classified?.toLocaleString("en")}</td>
+                      <td className="pxNum">{r.classified ? pct(r.share_below, 1) : "—"}</td>
+                      <td className="pxMuted">{r.not_classified ? `${r.not_classified}: ${Object.keys(r.reasons || {}).map(whoReasonAr).join("، ")}` : ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        )}
-        <p className="wsMuted wsSmall">{t.injNote}</p>
-      </Card>
+          <p className="pxSmall pxMuted">
+            الحمل: الثلث الأول والثالث &lt; {num(toUnit(110), unit === "g/dL" ? 1 : 0)}، الثاني &lt; {num(toUnit(105), unit === "g/dL" ? 1 : 0)} {unit}.
+            لا تعديل للارتفاع عن سطح البحر أو التدخين.
+            المصدر: <a href={reference?.who_source?.url} target="_blank" rel="noreferrer">WHO 2024, Guideline on haemoglobin cutoffs to define anaemia (ISBN 978-92-4-008854-2)</a>، الجدول 2.
+          </p>
+        </Card>
+      )}
 
-      <Card wide>
-        <div className="wsActions">
-          <button className="ghostBtn" onClick={onReset}>{t.resetDefaults}</button>
-          <button className="primaryBtn" disabled={busy || !config.indicator} onClick={onRun}>
-            {busy ? t.running : t.run}
-          </button>
+      <Card title="إعدادات التحليل" wide>
+        <div className="pxForm">
+          <Field label="الفئة المراد تحليلها">
+            <select value={settings.group} onChange={set("group")}>
+              {suff.filter((r) => r.group !== "unknown").map((r) => (
+                <option key={r.group} value={r.group} disabled={!r.sufficient}>
+                  {r.label_ar}{r.sufficient ? "" : " (البيانات غير كافية)"}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="تجميع النتائج">
+            <select value={settings.period} onChange={set("period")}>
+              <option value="W">أسبوعي</option>
+              <option value="M">شهري</option>
+            </select>
+          </Field>
+          <Field label="وحدة العرض">
+            <select value={settings.analysis_unit} onChange={set("analysis_unit")}>
+              <option value="g/dL">g/dL</option>
+              <option value="g/L">g/L</option>
+            </select>
+          </Field>
+          <Field label={<>أقل عدد فحوص في الفترة <Provisional /></>} hint="الفترة الأقل تُعامل كفترة مفقودة">
+            <input type="number" min="1" value={settings.min_n_per_period} onChange={set("min_n_per_period")} />
+          </Field>
+          <Field label={<>طول فترة المرجع ({periodsWord(settings.period)}) <Provisional /></>} hint="فارغ = سنة كاملة أو نصف البيانات">
+            <input type="number" min="8" placeholder="تلقائي" value={settings.baseline_n} onChange={set("baseline_n")} />
+          </Field>
+          <Field label={<>متوسط المدة بين إنذارين كاذبين <Provisional /></>} hint={`فارغ = ${settings.period === "M" ? "24 شهرًا" : "104 أسابيع (سنتان)"}`}>
+            <input type="number" min="2" placeholder="تلقائي" value={settings.target_arl} onChange={set("target_arl")} />
+          </Field>
+          <Field label={<>λ لطريقة EWMA <Provisional /></>} hint="كلما صغر زاد وزن الأسابيع السابقة">
+            <input type="number" step="0.05" min="0.05" max="1" value={settings.lambda} onChange={set("lambda")} />
+          </Field>
+          <Field label={<>k لطريقة CUSUM <Provisional /></>} hint="0.5 مناسب لتغيّر بحجم انحراف معياري واحد">
+            <input type="number" step="0.1" min="0" value={settings.k} onChange={set("k")} />
+          </Field>
+          {kind === "records" && (
+            <Field label="الإناث 12–65 دون حالة حمل" hint="يؤثر على جدول منظمة الصحة العالمية فقط">
+              <select value={settings.pregnancy_policy} onChange={set("pregnancy_policy")}>
+                <option value="do_not_classify">لا تُصنَّف</option>
+                <option value="assume_not_pregnant">تُعامل كغير حامل</option>
+              </select>
+            </Field>
+          )}
+          {kind === "aggregated" && (
+            <Field label="التواريخ المكررة">
+              <select value={settings.duplicate_policy} onChange={set("duplicate_policy")}>
+                <option value="error">أوقف التحليل</option>
+                <option value="first">أبقِ الصف الأول</option>
+              </select>
+            </Field>
+          )}
+        </div>
+        <p className="pxSmall pxMuted">
+          الحدود الثلاث تُعايَر تلقائيًا من فترة المرجع فقط حتى يكون للطرق الثلاث معدل الإنذارات الكاذبة نفسه، فتكون المقارنة عادلة.
+        </p>
+        <div className="pxActions">
+          <button className="pxBtn primary" disabled={busy} onClick={onRun}>{busy ? "جارٍ التحليل…" : "شغّل التحليل"}</button>
         </div>
       </Card>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- Results
-function ResultsPanel({ t, lang, result }) {
-  const [detector, setDetector] = useState("ewma");
-  const [asTable, setAsTable] = useState(false);
+function AnalysisPage({ result, go }) {
+  const [method, setMethod] = useState("hybrid");
   const b = result.baseline;
-  const d = result.descriptive;
-  const stats = ["n_periods", "n_observed", "n_missing", "mean", "sd", "min", "median", "max", "total_sample_size"];
+  const cal = result.calibration;
+  const unit = result.unit;
+  const per = periodWord(result.config.period);
+  const pers = periodsWord(result.config.period);
+  const flags = b.stability?.flags || [];
+  const [showTable, setShowTable] = useState(false);
+
   return (
-    <div className="wsGrid">
-      <Card title={t.baselineSummary} wide>
-        <div className="wsTiles">
-          <Tile label={t.calWindow} value={`${b.calibration_start} → ${b.calibration_end}`}
-            sub={`${b.n_periods} ${t.periods} · ${b.n_observed} ${t.observed} · ${b.n_missing} ${t.missing}`} />
-          <Tile label={t.monWindow} value={`${b.monitoring_start} → ${b.monitoring_end}`}
-            sub={`${b.n_monitoring_periods} ${t.periods}`} />
-          <Tile label={t.bMean} value={fmt(b.mean, 4)} sub={result.indicator} />
-          <Tile label={t.bSD} value={fmt(b.sd, 4)} sub={b.method === "mad" ? t.bMad : t.bSd} />
-        </div>
-      </Card>
-      <Card title={t.chartEwma} wide actions={
-        <div className="wsInline">
-          <span className="wsSmall">{t.showAlarms}</span>
-          <select value={detector} onChange={(e) => setDetector(e.target.value)}>
-            {Object.keys(result.detectors).map((k) => <option key={k} value={k}>{result.detectors[k].label_en}</option>)}
-          </select>
-          <button className="ghostBtn" onClick={() => setAsTable((v) => !v)}>{asTable ? t.chartView : t.tableView}</button>
-        </div>
-      }>
-        {asTable ? <SeriesTable t={t} result={result} /> : (
-          <>
-            <EwmaChart result={result} t={t} detector={detector} />
-            <h4 className="wsSubhead">{t.chartCusum}</h4>
-            <CusumChart result={result} t={t} />
-          </>
-        )}
-      </Card>
-      <Card title={t.descriptive}>
-        <table className="wsTable">
-          <thead><tr><th></th><th>{t.overall}</th><th>{t.calibration}</th><th>{t.monitoring}</th></tr></thead>
-          <tbody>
-            {stats.map((k) => (
-              <tr key={k}><td>{k}</td>{["overall", "calibration", "monitoring"].map((p) => <td key={p} className="wsNum">{fmt(d[p][k], 4)}</td>)}</tr>
+    <div className="pxGrid">
+      <Card wide title={`متوسط Hb مقارنة بخط الأساس — ${result.group.label_ar}`}
+        actions={
+          <div className="pxSeg" role="group" aria-label="طريقة الإشارات">
+            {["ewma", "cusum", "hybrid"].map((m) => (
+              <button key={m} className={method === m ? "on" : ""} onClick={() => setMethod(m)}>{METHOD[m].name}</button>
             ))}
-          </tbody>
-        </table>
+          </div>
+        }>
+        {result.source?.synthetic_sample && <div className="pxNotice slim"><Synthetic /> هذه نتائج على بيانات اصطناعية.</div>}
+        <BaselineChart result={result} method={method} />
+        <p className="pxExplain">
+          <b style={{ color: COLORS.baseline }}>خط الأساس</b> هو متوسط Hb المعتاد، حُسب من <b>فترة المرجع</b> وحدها
+          ({b.calibration_start} إلى {b.calibration_end}). الشريط حوله هو <b>المدى المعتاد</b> الذي تقع فيه معظم
+          المتوسطات حين لا يتغير شيء. <b style={{ color: COLORS.signal }}>النقطة الحمراء</b> إشارة: تغيّر غير عادي يستحق المراجعة.
+        </p>
+        <p className="pxSmall pxMuted">قد تظهر إشارة داخل المدى المعتاد عندما يتكرر انخفاض صغير عدة {pers} متتالية.</p>
       </Card>
-      <Card title={t.warnings}>
-        <ul className="wsWarnList">{result.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-        <Disclaimer t={t} />
+
+      <Card title="خط الأساس" >
+        <div className="pxTiles two">
+          <Tile label="المتوسط المعتاد" value={<span dir="ltr">{num(b.mean)} {unit}</span>} />
+          <Tile label={`التذبذب المعتاد بين ${pers}`} value={<span dir="ltr">± {num(b.sd)} {unit}</span>} sub="انحراف معياري للمتوسطات" />
+          <Tile label="فترة المرجع" value={`${b.n_observed} من ${b.n_periods} ${per}`} sub={b.n_missing ? `${b.n_missing} بلا بيانات كافية` : "كلها فيها بيانات"} />
+          <Tile label="ثبات فترة المرجع" value={flags.length ? "يحتاج مراجعة" : "مستقرة"} tone={flags.length ? "warn" : "good"}
+            sub={<>الميل <span dir="ltr">{num(b.stability?.slope_per_period, 4)}</span> لكل {per}</>} />
+        </div>
+        <p className="pxSmall pxMuted">المراقبة تبدأ بعد فترة المرجع ({b.monitoring_start} إلى {b.monitoring_end})، فلا تؤثر بيانات المراقبة على خط الأساس.</p>
+      </Card>
+
+      <Card title="الحدود بعد المعايرة العادلة">
+        {cal ? (
+          <>
+            <table className="pxTable compact">
+              <thead><tr><th>الطريقة</th><th>المعاملات</th><th className="pxNum">المدة بين إنذارين كاذبين</th></tr></thead>
+              <tbody>
+                <tr><td>EWMA</td><td dir="ltr">λ = {num(cal.ewma.lambda)}, L = {num(cal.ewma.L)}</td><td className="pxNum">{num(cal.ewma.arl, 1)}</td></tr>
+                <tr><td>CUSUM</td><td dir="ltr">k = {num(cal.cusum.k)}, h = {num(cal.cusum.h)}</td><td className="pxNum">{num(cal.cusum.arl, 1)}</td></tr>
+                <tr><td>الهجينة</td><td dir="ltr">L_H = {num(cal.hybrid_or.L)}, h_H = {num(cal.hybrid_or.h)}</td><td className="pxNum">{num(cal.hybrid_or.arl, 1)}</td></tr>
+              </tbody>
+            </table>
+            <p className="pxSmall pxMuted">
+              الهدف: إنذار كاذب واحد كل {num(cal.target_arl, 0)} {per} في المتوسط، للطرق الثلاث. حُسبت بمحاكاة {cal.runs} سلسلة من قيم فترة المرجع (بذرة ثابتة {cal.seed}).
+            </p>
+          </>
+        ) : <div className="pxNotice">المعايرة متوقفة.</div>}
+      </Card>
+
+      <Card title="طريقة EWMA" wide>
+        <p className="pxCaption">متوسط متحرك يعطي الأسابيع الأحدث وزنًا أكبر، فيلتقط الانخفاض البطيء المستمر.</p>
+        <EwmaChart result={result} />
+      </Card>
+
+      <Card title="طريقة CUSUM" wide>
+        <p className="pxCaption">يجمع الانحرافات الصغيرة أسبوعًا بعد أسبوع، وينبّه حين يتجاوز المجموع الحد h.</p>
+        <CusumChart result={result} />
+      </Card>
+
+      <Card title="الطريقة الهجينة (EWMA أو CUSUM)" wide>
+        <p className="pxCaption">
+          تعمل الطريقتان معًا؛ تظهر إشارة إذا تجاوزت <b>أيٌّ منهما</b> حدها (النسبة أكبر من 1)، ثم تبدأ الطريقتان من جديد.
+          حدودها معايَرة معًا حتى لا تزيد إنذاراتها الكاذبة عن الطريقتين الأخريين.
+        </p>
+        <HybridChart result={result} />
+      </Card>
+
+      {result.warnings?.length > 0 && (
+        <Card title="تنبيهات" wide>
+          <ul className="pxWarnList">{result.warnings.map((w, i) => <li key={i}>{arMessage(w)}</li>)}</ul>
+        </Card>
+      )}
+
+      <Card title="جدول القيم" wide actions={<button className="pxBtn ghost" onClick={() => setShowTable((v) => !v)}>{showTable ? "إخفاء" : "عرض الجدول"}</button>}>
+        {showTable && <SeriesTable result={result} />}
+        <div className="pxActions"><button className="pxBtn primary" onClick={() => go("results")}>التالي: النتائج والمقارنة</button></div>
       </Card>
     </div>
   );
 }
 
-function SeriesTable({ t, result }) {
+function SeriesTable({ result }) {
   return (
-    <div className="wsTableWrap tall">
-      <table className="wsTable">
-        <thead>
-          <tr><th>period</th><th>phase</th><th>value</th><th>n</th><th>EWMA</th><th>LCL</th><th>UCL</th>
-            <th>C+</th><th>C−</th><th>EWMA</th><th>CUSUM</th><th>Hybrid</th><th>{t.sTruth}</th></tr>
-        </thead>
+    <div className="pxTableWrap tall">
+      <table className="pxTable" dir="ltr">
+        <thead><tr><th>period</th><th>phase</th><th>n</th><th>mean ({result.unit})</th><th>z</th><th>EWMA</th><th>C+</th><th>C−</th><th>EWMA</th><th>CUSUM</th><th>Hybrid</th></tr></thead>
         <tbody>
           {result.series.map((r) => (
-            <tr key={r.period} className={r.missing ? "wsNull" : ""}>
-              <td>{r.period}</td><td>{r.phase}</td><td className="wsNum">{fmt(r.value, 4)}</td>
-              <td className="wsNum">{fmt(r.n, 0)}</td><td className="wsNum">{fmt(r.ewma, 4)}</td>
-              <td className="wsNum">{fmt(r.ewma_lcl, 4)}</td><td className="wsNum">{fmt(r.ewma_ucl, 4)}</td>
-              <td className="wsNum">{fmt(r.cusum_plus)}</td><td className="wsNum">{fmt(r.cusum_minus)}</td>
-              <td>{r.ewma_alarm ? "●" : ""}</td><td>{r.cusum_alarm ? "●" : ""}</td><td>{r.hybrid_alarm ? "●" : ""}</td>
-              <td>{r.truth === 1 ? "1" : r.truth === 0 ? "0" : ""}</td>
+            <tr key={r.period} className={r.missing ? "pxNullRow" : ""}>
+              <td>{r.period}</td>
+              <td>{r.phase === "calibration" ? "مرجع" : "مراقبة"}</td>
+              <td>{num(r.n, 0)}</td>
+              <td>{num(r.value)}</td>
+              <td>{num(r.z)}</td>
+              <td>{num(r.ewma)}</td>
+              <td>{num(r.cusum_plus)}</td>
+              <td>{num(r.cusum_minus)}</td>
+              <td>{r.ewma_alarm ? "●" : ""}</td>
+              <td>{r.cusum_alarm ? "●" : ""}</td>
+              <td>{r.hybrid_alarm ? "●" : ""}</td>
             </tr>
           ))}
         </tbody>
@@ -685,74 +606,341 @@ function SeriesTable({ t, result }) {
   );
 }
 
-// ---------------------------------------------------------------- Compare
-function ComparePanel({ t, result }) {
-  const hasTruth = !!result.truth_source;
-  const keys = hasTruth
-    ? ["n_alarms", "first_alarm_period", "onset_period", "detected", "detection_delay",
-       "false_alarms_before_onset", "sensitivity", "precision", "false_alarm_rate", "runtime_ms"]
-    : ["n_alarms", "first_alarm_period", "alarm_share", "runtime_ms"];
-  const show = (k, v) => (k === "detected" && v !== null && v !== undefined ? (v ? t.yes : t.no) : fmt(v, 3));
+function ResultsPage({ result, experiments, go }) {
+  const comp = result.comparison;
+  const per = periodWord(result.config.period);
+  const pers = periodsWord(result.config.period);
+  const hasTruth = comp.some((c) => c.has_truth);
+  const mu = result.baseline.mean;
+  const signals = result.series.filter((r) => r.phase === "monitoring" && (r.ewma_alarm || r.cusum_alarm || r.hybrid_alarm));
+
   return (
-    <div className="wsGrid">
-      <Card title={t.compareTitle} wide>
-        <div className="wsTableWrap">
-          <table className="wsTable wsCompare">
+    <div className="pxGrid">
+      <Card title="مقارنة الطرق الثلاث على هذه البيانات" wide>
+        <div className="pxTableWrap">
+          <table className="pxTable">
             <thead>
-              <tr><th>{t.metric}</th>
-                {result.comparison.map((c) => (
-                  <th key={c.detector}>
-                    <span className="wsSwatch" style={{ background: DETECTOR_COLORS[c.detector] }} />
-                    {c.label_en}{c.experimental && <span className="wsProv">exp.</span>}
-                  </th>
-                ))}
+              <tr>
+                <th>الطريقة</th><th>أول إشارة</th>
+                {hasTruth && <th className="pxNum">زمن الاكتشاف ({pers})</th>}
+                <th className="pxNum">عدد الإشارات</th>
+                {hasTruth && <th className="pxNum">إنذارات كاذبة قبل التغيّر</th>}
+                {hasTruth && <th className="pxNum">الحساسية</th>}
+                {hasTruth && <th className="pxNum">الدقة</th>}
+                {hasTruth && <th className="pxNum">معدل الإنذار الكاذب</th>}
+                <th className="pxNum">فترات مفقودة</th>
+                <th className="pxNum">زمن الحساب (ms)</th>
               </tr>
             </thead>
             <tbody>
-              {keys.map((k) => (
-                <tr key={k}><td>{t.m[k]}</td>{result.comparison.map((c) => <td key={c.detector} className="wsNum">{show(k, c[k])}</td>)}</tr>
+              {comp.map((c) => (
+                <tr key={c.detector}>
+                  <td><span className="pxKey" style={{ background: METHOD[c.detector].color }} /> {METHOD[c.detector].name}</td>
+                  <td dir="ltr" style={{ textAlign: "right" }}>{c.first_alarm_period || "لا توجد"}</td>
+                  {hasTruth && <td className="pxNum">{c.detected ? c.detection_delay : "لم يُكتشف"}</td>}
+                  <td className="pxNum">{c.n_alarms}</td>
+                  {hasTruth && <td className="pxNum">{c.false_alarms_before_onset}</td>}
+                  {hasTruth && <td className="pxNum">{pct(c.sensitivity)}</td>}
+                  {hasTruth && <td className="pxNum">{c.precision === null ? "—" : pct(c.precision)}</td>}
+                  {hasTruth && <td className="pxNum">{pct(c.false_alarm_rate, 1)}</td>}
+                  <td className="pxNum">{pct(c.missing_share_monitoring)}</td>
+                  <td className="pxNum">{num(c.runtime_ms, 2)}</td>
+                </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="wsMuted wsSmall">{hasTruth ? t.truthNote : t.noTruth}</p>
+        {hasTruth ? (
+          <p className="pxSmall pxMuted">
+            التغيّر المعروف يبدأ في {comp[0].onset_period}. زمن الاكتشاف = عدد {pers} من بداية التغيّر حتى أول إشارة.
+            الحساسية هنا = نسبة {pers} التغيّر التي ظهرت فيها إشارة (تبقى منخفضة لأن الطرق تبدأ من جديد بعد كل إشارة).
+            ملف واحد لا يكفي للحكم على أي طريقة أفضل؛ انظر تجربة المحاكاة أدناه.
+          </p>
+        ) : (
+          <p className="pxSmall pxMuted">لا يحتوي الملف موعدًا معروفًا للتغيّر، لذلك لا يمكن حساب زمن الاكتشاف أو الحساسية. الإشارات تحتاج مراجعة من مختص.</p>
+        )}
       </Card>
-      <Card title={t.timeline} wide>
-        <AlarmTimeline result={result} t={t} />
-      </Card>
-    </div>
-  );
-}
 
-// ---------------------------------------------------------------- Export
-function ReportPanel({ t, result }) {
-  const id = result.analysis_id;
-  const items = [["html", t.exHtml], ["xlsx", t.exXlsx], ["csv", t.exCsv], ["json", t.exJson]];
-  const flat = useMemo(() => flatten(result.config), [result]);
-  return (
-    <div className="wsGrid">
-      <Card title={t.exportTitle}>
-        <ul className="wsExportList">
-          {items.map(([fmtKey, label]) => (
-            <li key={fmtKey}><a className="primaryBtn wsDl" href={engine.exportUrl(id, fmtKey)} download>{label}</a></li>
-          ))}
-        </ul>
-        <a className="linkBtn" href={engine.exportUrl(id, "html", true)} target="_blank" rel="noreferrer">{t.openReport}</a>
-        <p className="wsMuted wsSmall">{t.exportNote}</p>
-      </Card>
-      <Card title={t.settingsUsed}>
-        <div className="wsTableWrap tall">
-          <table className="wsTable"><tbody>
-            {flat.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
-          </tbody></table>
+      <Card title="الخط الزمني للإشارات" wide>
+        <AlarmTimeline result={result} />
+        <div className="pxLegend">
+          <span className="pxLegendItem"><span className="pxTlCell on" /> إشارة</span>
+          <span className="pxLegendItem"><span className="pxTlCell miss" /> لا توجد بيانات كافية</span>
+          {hasTruth && <span className="pxLegendItem"><span className="pxTlCell truth" /> فترة التغيّر المعروف</span>}
         </div>
       </Card>
+
+      <Card title={`قائمة الإشارات (${signals.length})`} wide>
+        {signals.length ? (
+          <div className="pxTableWrap">
+            <table className="pxTable">
+              <thead><tr><th>{per}</th><th className="pxNum">المتوسط ({result.unit})</th><th className="pxNum">الفرق عن الأساس</th><th>EWMA</th><th>CUSUM</th><th>الهجينة</th></tr></thead>
+              <tbody>
+                {signals.map((r) => (
+                  <tr key={r.period}>
+                    <td dir="ltr" style={{ textAlign: "right" }}>{r.period}</td>
+                    <td className="pxNum">{num(r.value)}</td>
+                    <td className="pxNum" dir="ltr">{r.value - mu >= 0 ? "+" : ""}{num(r.value - mu)}</td>
+                    <td>{r.ewma_alarm ? "●" : ""}</td>
+                    <td>{r.cusum_alarm ? "●" : ""}</td>
+                    <td>{r.hybrid_alarm ? "●" : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p>لم تظهر أي إشارة في فترة المراقبة.</p>}
+        <p className="pxSmall pxMuted">الإشارة تغيّر إحصائي في متوسط المجموعة، وليست تشخيصًا لأي شخص.</p>
+      </Card>
+
+      <ExperimentCard experiments={experiments} />
+
+      <div className="pxActions wide"><button className="pxBtn primary" onClick={() => go("export")}>التالي: التصدير</button></div>
     </div>
   );
 }
 
-function flatten(o, p = "") {
-  return Object.entries(o).flatMap(([k, v]) =>
-    v && typeof v === "object" ? flatten(v, `${p}${k}.`) : [[`${p}${k}`, v === null ? "—" : String(v)]]
+function ExperimentCard({ experiments }) {
+  const [cond, setCond] = useState({ n: 100, sd: 10, miss: 0 });
+  if (!experiments) {
+    return (
+      <Card title="تجربة المحاكاة" wide>
+        <p className="pxMuted">لا توجد نتائج محاكاة محفوظة بعد. شغّل: <code dir="ltr">python scripts/run_experiments.py</code></p>
+      </Card>
+    );
+  }
+  const { results, paired_delays: paired = [], manifest } = experiments;
+  const grid = manifest.grid;
+  const rows = results.filter((r) => r.n_per_week === cond.n && r.sd_individual === cond.sd && r.missing_rate === cond.miss);
+  const deltas = grid.delta;
+  const cell = (d, m) => rows.find((r) => r.delta_g_l === d && r.method === m);
+  const pairs = paired.filter((p) => p.n_per_week === cond.n && p.sd_individual === cond.sd && p.missing_rate === cond.miss);
+  const allPairs = paired.filter((p) => p.ci95);
+  const clear = allPairs.filter((p) => p.ci95[1] < 0 || p.ci95[0] > 0);
+  const maxClear = Math.max(0, ...clear.map((p) => Math.abs(p.mean_delay_difference)));
+
+  return (
+    <Card title="تجربة المحاكاة: هل الطريقة الهجينة أفضل؟" wide>
+      <div className="pxNotice slim"><Synthetic /> بيانات اصطناعية بالكامل: {manifest.parameters.replicates} تكرار لكل حالة، بذور ثابتة، وحدود معايَرة على بيانات مستقلة.</div>
+      <div className="pxInline">
+        <Field label="فحوص في الأسبوع">
+          <select value={cond.n} onChange={(e) => setCond({ ...cond, n: Number(e.target.value) })}>
+            {grid.n_per_week.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        </Field>
+        <Field label="تذبذب القيم الفردية (g/L)">
+          <select value={cond.sd} onChange={(e) => setCond({ ...cond, sd: Number(e.target.value) })}>
+            {grid.sd_individual.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        </Field>
+        <Field label="أسابيع مفقودة">
+          <select value={cond.miss} onChange={(e) => setCond({ ...cond, miss: Number(e.target.value) })}>
+            {grid.missing_rate.map((v) => <option key={v} value={v}>{pct(v)}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="pxTableWrap">
+        <table className="pxTable">
+          <thead>
+            <tr><th>حجم التغيّر (g/L)</th>
+              {["ewma", "cusum", "hybrid"].map((m) => <th key={m}><span className="pxKey" style={{ background: METHOD[m].color }} /> {METHOD[m].name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {deltas.map((d) => (
+              <tr key={d}>
+                <td className="pxNum">{d === 0 ? "لا تغيّر" : d}</td>
+                {["ewma", "cusum", "hybrid"].map((m) => {
+                  const c = cell(d, m);
+                  return (
+                    <td key={m}>
+                      {d === 0
+                        ? <>إنذار كاذب لكل أسبوع: <b dir="ltr">{num(c?.false_alarm_rate, 4)}</b></>
+                        : <>اكتُشف في <b>{pct(c?.detection_probability, 1)}</b> · بعد <b>{num(c?.mean_delay, 1)}</b> أسبوع</>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="pxSmall pxMuted">
+        الهدف إنذار كاذب واحد كل 104 أسابيع (≈ 0.0096 لكل أسبوع). الزيادة الصغيرة سببها أن خط الأساس يُقدَّر من 52 أسبوعًا فقط.
+        زمن الاكتشاف متوسط على التكرارات التي اكتُشف فيها التغيّر خلال 52 أسبوعًا.
+      </p>
+      {pairs.length > 0 && (
+        <>
+          <h4 className="pxSub">فرق زمن الاكتشاف (الهجينة ناقص الأخرى، بالأسابيع، مع فترة ثقة 95%)</h4>
+          <div className="pxTableWrap">
+            <table className="pxTable compact">
+              <thead><tr><th>حجم التغيّر</th><th>المقارنة</th><th className="pxNum">الفرق</th><th className="pxNum">فترة الثقة 95%</th><th>الحكم</th></tr></thead>
+              <tbody>
+                {pairs.map((p, i) => {
+                  const sig = p.ci95 && (p.ci95[1] < 0 || p.ci95[0] > 0);
+                  return (
+                    <tr key={i}>
+                      <td className="pxNum">{p.delta_g_l}</td>
+                      <td>{p.comparison === "hybrid - ewma" ? "الهجينة − EWMA" : "الهجينة − CUSUM"}</td>
+                      <td className="pxNum" dir="ltr">{num(p.mean_delay_difference)}</td>
+                      <td className="pxNum" dir="ltr">{p.ci95 ? `[${num(p.ci95[0])}, ${num(p.ci95[1])}]` : "—"}</td>
+                      <td>{sig ? (p.ci95[1] < 0 ? "الهجينة أسرع" : "الهجينة أبطأ") : "لا فرق واضح"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <div className={`pxVerdict${clear.length ? "" : " neutral"}`}>
+        {clear.length === 0
+          ? `في كل ${allPairs.length} مقارنة، فترة الثقة تشمل الصفر: لا يوجد دليل في هذه المحاكاة على أن الطريقة الهجينة أسرع أو أبطأ من EWMA أو CUSUM.`
+          : `${clear.length} من ${allPairs.length} مقارنة فقط تُظهر فرقًا لا تشمل فترة ثقته الصفر، وأكبرها ${num(maxClear, 2)} أسبوع (≈ ${num(maxClear * 7, 1)} يوم)، وفترات الثقة غير مصحّحة لتعدد المقارنات. لا يكفي هذا للقول إن الطريقة الهجينة أفضل.`}
+      </div>
+      <p className="pxSmall pxMuted">فترات الثقة هنا غير مصحّحة لتعدد المقارنات. هذه النتائج تصف سلوك الطرق في نموذج محاكاة، ولا تثبت شيئًا عن مجتمعات حقيقية.</p>
+    </Card>
+  );
+}
+
+function ExportPage({ result }) {
+  const id = result.analysis_id;
+  const items = [
+    { fmt: "html", label: "التقرير (HTML بالعربية)", desc: "صفحة تقرير جاهزة للطباعة أو الحفظ PDF، فيها الرسوم والجداول والإفصاح." },
+    { fmt: "xlsx", label: "ملف Excel", desc: "السلسلة الزمنية، المقارنة، جودة البيانات، الفئات العمرية، المعايرة، الإعدادات." },
+    { fmt: "csv", label: "السلسلة الزمنية (CSV)", desc: "قيم كل فترة مع خط الأساس وقيم الطرق الثلاث والإشارات." },
+    { fmt: "json", label: "النتيجة الكاملة (JSON)", desc: "كل الإعدادات والنتائج، لإعادة إنتاج التحليل." },
+  ];
+  return (
+    <div className="pxGrid">
+      <Card title="تصدير التقرير والنتائج" wide>
+        <ul className="pxExport">
+          {items.map((it) => (
+            <li key={it.fmt}>
+              <div><b>{it.label}</b><span className="pxSmall pxMuted">{it.desc}</span></div>
+              <a className="pxBtn primary" href={engine.exportUrl(id, it.fmt)} download>تنزيل</a>
+            </li>
+          ))}
+        </ul>
+        <div className="pxActions">
+          <a className="pxBtn ghost" href={engine.exportUrl(id, "html", true)} target="_blank" rel="noreferrer">افتح التقرير في نافذة جديدة</a>
+        </div>
+      </Card>
+      <Card title="ما يسجله كل تقرير" wide>
+        <ul className="pxPlain">
+          <li>اسم الملف وبصمته (SHA-256) وتاريخ التحليل وإصدار المحرك ({result.engine_version}).</li>
+          <li>كل الإعدادات المستخدمة، مع التنبيه إلى أن القيم الافتراضية مبدئية.</li>
+          <li>فترة المرجع وخط الأساس وحدود المعايرة والبذرة العشوائية.</li>
+          <li>إخلاء المسؤولية: لا تشخيص فرديًا، والبيانات الاصطناعية موسومة.</li>
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ shell */
+
+export default function WorkspacePage() {
+  const [page, setPage] = useState("overview");
+  const [health, setHealth] = useState(null);
+  const [samples, setSamples] = useState([]);
+  const [reference, setReference] = useState(null);
+  const [experiments, setExperiments] = useState(null);
+  const [dataset, setDataset] = useState(null);
+  const [mapping, setMapping] = useState({});
+  const [validation, setValidation] = useState(null);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    engine.health().then(setHealth).catch(() => setHealth(null));
+    engine.samples().then((r) => setSamples(r.samples)).catch(() => {});
+    engine.reference().then(setReference).catch(() => {});
+    engine.experiments().then(setExperiments).catch(() => setExperiments(null));
+  }, []);
+
+  async function run(fn) {
+    setBusy(true);
+    setError("");
+    try { return await fn(); } catch (e) { setError(arMessage(e.message)); return null; } finally { setBusy(false); }
+  }
+
+  function loaded(ds) {
+    if (!ds) return;
+    setDataset(ds);
+    setMapping({ data_kind: "records", age_unit: "years", ...ds.suggested_mapping });
+    setValidation(null);
+    setResult(null);
+    setSettings(DEFAULT_SETTINGS);
+  }
+
+  const onFile = (file) => run(async () => loaded(await engine.upload(file)));
+  const onSample = (name) => run(async () => loaded(await engine.loadSample(name)));
+
+  async function validate(next = settings, goTo = "quality") {
+    const r = await run(() => engine.validate(dataset.dataset_id, mapping, toConfig(next)));
+    if (r) {
+      setValidation(r);
+      const ok = r.groups.sufficiency?.find((g) => g.group === next.group);
+      if (next.group !== "all" && !ok?.sufficient) setSettings((s) => ({ ...s, group: "all" }));
+      if (goTo) setPage(goTo);
+    }
+  }
+
+  // Group sufficiency and the WHO summary depend on these settings: refresh them.
+  const refreshKey = `${settings.period}|${settings.min_n_per_period}|${settings.pregnancy_policy}|${settings.analysis_unit}|${settings.duplicate_policy}`;
+  const lastKey = useRef(refreshKey);
+  useEffect(() => {
+    if (!validation || lastKey.current === refreshKey) return;
+    lastKey.current = refreshKey;
+    const t = setTimeout(() => validate(settings, null), 350);
+    return () => clearTimeout(t);
+  }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function analyse() {
+    const r = await run(() => engine.analyse(dataset.dataset_id, mapping, toConfig(settings)));
+    if (r) { setResult(r.result); setPage("analysis"); }
+  }
+
+  const enabled = {
+    overview: true, upload: true, quality: !!validation, settings: !!validation?.quality?.ok,
+    analysis: !!result, results: !!result, export: !!result,
+  };
+  const idx = PAGES.findIndex((p) => p.key === page);
+  const kind = mapping.data_kind || "records";
+
+  return (
+    <div className="px">
+      <nav className="pxSteps" aria-label="مراحل التحليل">
+        {PAGES.map((p, i) => (
+          <button key={p.key} className={`pxStep${page === p.key ? " on" : ""}${i < idx && enabled[p.key] ? " done" : ""}`}
+            disabled={!enabled[p.key]} onClick={() => setPage(p.key)}>
+            <span className="pxStepNo">{i + 1}</span>
+            <span className="pxStepLabel">{p.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {error && <div className="pxError" role="alert">{error}</div>}
+      {busy && <div className="pxBusy">جارٍ العمل…</div>}
+
+      {page !== "overview" && <h2 className="pxPageTitle">{PAGES[idx].label}</h2>}
+
+      {page === "overview" && <OverviewPage go={setPage} health={health} />}
+      {page === "upload" && (
+        <UploadPage samples={samples} dataset={dataset} mapping={mapping} setMapping={setMapping}
+          onFile={onFile} onSample={onSample} onValidate={() => validate()} busy={busy} />
+      )}
+      {page === "quality" && validation && <QualityPage validation={validation} go={setPage} />}
+      {page === "settings" && validation && (
+        <SettingsPage validation={validation} settings={settings} setSettings={setSettings}
+          onRun={analyse} busy={busy} reference={reference} kind={kind} />
+      )}
+      {page === "analysis" && result && <AnalysisPage result={result} go={setPage} />}
+      {page === "results" && result && <ResultsPage result={result} experiments={experiments} go={setPage} />}
+      {page === "export" && result && <ExportPage result={result} />}
+    </div>
   );
 }

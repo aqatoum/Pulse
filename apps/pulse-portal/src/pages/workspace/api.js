@@ -3,6 +3,21 @@
 
 export const ENGINE_BASE = (import.meta.env.VITE_ENGINE_URL || "/engine").trim().replace(/\/+$/, "");
 
+// Arabic labels such as "6–23 شهرًا" are shown inside right-to-left text, where the
+// number range would be reversed ("23–6"). Isolate each range as left-to-right text.
+const RANGE = /(\d+(?:\.\d+)?\s*[–-]\s*\d+(?:\.\d+)?)/g;
+function isolateRanges(obj) {
+  if (Array.isArray(obj)) return obj.map(isolateRanges);
+  if (obj && typeof obj === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      out[k] = k.endsWith("_ar") && typeof v === "string" ? v.replace(RANGE, "\u2066$1\u2069") : isolateRanges(v);
+    }
+    return out;
+  }
+  return obj;
+}
+
 async function call(path, options = {}) {
   let res;
   try {
@@ -21,7 +36,7 @@ async function call(path, options = {}) {
     err.quality = body?.quality || null;
     throw err;
   }
-  return body;
+  return isolateRanges(body);
 }
 
 const json = (data) => ({
@@ -34,6 +49,8 @@ export const engine = {
   health: () => call("/health"),
   defaults: () => call("/defaults"),
   samples: () => call("/samples"),
+  reference: () => call("/reference"),
+  experiments: () => call("/experiments"),
   loadSample: (name) => call(`/samples/${encodeURIComponent(name)}`, { method: "POST" }),
   upload: (file) => {
     const fd = new FormData();

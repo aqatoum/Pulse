@@ -1,4 +1,4 @@
-# PULSE engine API (Prototype v0.1)
+# PULSE X engine API (engine 0.1.0)
 
 Local HTTP API in `research/pulse_api/app.py` (Flask). Default address
 `http://127.0.0.1:8000`. All routes start with `/engine`. In development the
@@ -17,10 +17,12 @@ for analysis errors, the `"quality"` report.
 |---|---|---|---|
 | GET | `/engine/health` | – | `{ok, engine_version}` |
 | GET | `/engine/defaults` | – | `{config, provisional_notes}`: default settings and why each is provisional |
-| GET | `/engine/samples` | – | list of synthetic sample files |
+| GET | `/engine/samples` | – | list of synthetic sample files (Arabic and English labels) |
+| GET | `/engine/reference` | – | WHO 2024 age groups and Hb cutoffs (g/L) with the source citation |
+| GET | `/engine/experiments` | – | latest saved simulation experiment: `results`, `paired_delays` (with `ci95`), `manifest`, `calibrations`; 404 if none |
 | POST | `/engine/samples/<name>` | – | same as upload, for a bundled synthetic sample |
 | POST | `/engine/datasets` | multipart form, field `file` (.csv/.txt/.xlsx/.xlsm) | `{dataset_id, filename, sha256, n_rows, columns, preview[20], suggested_mapping}` |
-| POST | `/engine/datasets/<id>/validate` | `{mapping, config?}` | `{quality}` data-quality report |
+| POST | `/engine/datasets/<id>/validate` | `{mapping, config?}` | `{quality, groups}`: data-quality report; age distribution, per-group data sufficiency, WHO cutoff summary |
 | POST | `/engine/analyses` | `{dataset_id, mapping, config}` | `{result}` full analysis (see below); 422 with `quality` if blocked |
 | GET | `/engine/analyses/<id>/export/<fmt>` | `fmt` = `csv`, `xlsx`, `json`, `html`; `?inline=1` shows HTML in the browser | file download |
 
@@ -28,16 +30,20 @@ for analysis errors, the `"quality"` report.
 
 ```json
 {
-  "data_kind": "aggregated",        // or "records" (one row = one de-identified result)
-  "date_col": "week_start",         // dates (2025-01-06) or ISO weeks (2025-W02)
-  "indicator_col": "indicator",     // optional; else indicator_name is used
-  "indicator_name": "HB",
-  "value_col": "mean_value",
-  "value_type": "mean",             // aggregated only: "mean" or "count"
-  "sample_size_col": "n_tests",     // optional
-  "label_col": "true_shift",        // optional 0/1 known truth (synthetic data only)
-  "dayfirst": false,                // for ambiguous dates like 03/04/2025
-  "date_format": null               // optional explicit format, e.g. "%d/%m/%Y"
+  "data_kind": "records",           // "records" (one row = one de-identified Hb result) or "aggregated" (one row = one period)
+  "date_col": "test_date",          // dates (2025-01-06) or ISO weeks (2025-W02)
+  "value_col": "hb_value",          // Hb value (aggregated: the period mean)
+  "unit_col": "unit",               // optional; values "g/dL" or "g/L"
+  "declared_unit": null,            // required if there is no unit column: "g/dL" or "g/L"
+  "test_col": "test_name",          // optional; rows that are not Hb are excluded
+  "age_col": "age_years",           // optional (records only)
+  "age_unit": "years",              // "years" or "months"
+  "sex_col": "sex",                 // optional; M/F, male/female, ذكر/أنثى, 1/2
+  "pregnancy_col": "pregnancy_status", // optional; 0 = not pregnant, 1–3 = trimester
+  "sample_size_col": null,          // aggregated only: tests in the period
+  "label_col": "true_shift",        // optional 0/1 known change (synthetic data only)
+  "dayfirst": false,
+  "date_format": null
 }
 ```
 
@@ -49,12 +55,14 @@ the (provisional) defaults. See `research/pulse_engine/config.py`.
 ## `result` (main keys)
 
 - `engine_version`, `created_at`, `source` (file name, SHA-256), `mapping`, `config` (resolved)
-- `quality`: checks with counts, severities and example row numbers
+- `indicator` ("Hb"), `unit`, `group` (`key`, `label_en`, `label_ar`), `groups`, `who_source`, `overview` (all-ages period means)
+- `quality`: checks with counts, severities, Arabic/English labels and notes, example row numbers, exclusion reasons
 - `baseline`: calibration and monitoring windows, μ₀, σ₀, observed/missing counts
 - `descriptive`: overall / calibration / monitoring statistics
 - `truth_source`: `null`, `"label_column"` or `"injection"`
-- `detectors`: `ewma`, `cusum`, `hybrid_or` with parameters and metrics
+- `calibration`: target ARL₀, calibrated L, h, (L_H, h_H), achieved ARL ± SE, seed, runs
+- `detectors`: `ewma`, `cusum`, `hybrid` with parameters and metrics
 - `comparison`: one row of metrics per detector
-- `series`: one row per calendar period (value, n, missing, phase, z, EWMA and limits, CUSUM C⁺/C⁻, alarms, truth)
+- `series`: one row per calendar period (value, n, missing, low_n, phase, z, baseline_mean, usual_low/usual_high = μ₀ ± 2σ₀, EWMA and limits, CUSUM C⁺/C⁻ and h, hybrid ratios, alarm and source, truth)
 - `warnings`, `disclaimers` (English and Arabic)
 - `analysis_id`

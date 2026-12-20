@@ -147,7 +147,14 @@ def experiments():
     if not f.exists():
         return _err("No experiment results yet. Run: python scripts/run_experiments.py", 404)
     df = pd.read_csv(f)
+    paired = []
+    pf = EXPERIMENTS_DIR / "paired_delays.csv"
+    if pf.exists():
+        pdf = pd.read_csv(pf)
+        pdf["ci95"] = pdf["ci95"].map(lambda s: _json.loads(s) if isinstance(s, str) else None)
+        paired = _clean(pdf.to_dict(orient="records"))
     return jsonify({"ok": True, "results": _clean(df.to_dict(orient="records")),
+                    "paired_delays": paired,
                     "manifest": _json.loads((EXPERIMENTS_DIR / "manifest.json").read_text()),
                     "calibrations": _json.loads((EXPERIMENTS_DIR / "calibrations.json").read_text())})
 

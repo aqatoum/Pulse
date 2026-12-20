@@ -1,23 +1,25 @@
-# PULSE research engine — Prototype v0.1
+# PULSE X research engine
 
-Python engine and local API behind the **Analysis workspace** page of the React
-portal (`apps/pulse-portal`). It validates uploaded laboratory data, aggregates
-it by week (or month), estimates a baseline from a calibration window, runs
-EWMA, CUSUM and an experimental Hybrid OR detector on the monitoring window,
-computes metrics when a known truth exists, and exports CSV / Excel / JSON /
-HTML reports.
+Python engine and local API behind the **PULSE X** app (`apps/pulse-portal`,
+Arabic interface). PULSE X analyses existing **hemoglobin (Hb)** results only:
+it validates the file, converts units (g/dL ↔ g/L), classifies ages with the
+WHO 2024 groups, aggregates by week or month, estimates a statistical baseline
+from a stable reference period, calibrates EWMA, CUSUM and a Hybrid OR rule to
+the same false-alarm rate, runs them on the monitoring period, and exports an
+Arabic HTML report, Excel, CSV and JSON.
 
-> **Scope.** Population-level statistical early warning only. No diagnosis of
-> individuals, no treatment advice, no clinical reference ranges. Bundled data
-> are synthetic. Nothing here is scientifically validated, and results on
-> synthetic data say nothing about real-world outbreak prediction.
+> **Scope.** Population-level statistical early warning, for a student science-fair
+> project (JISETF 2027). No diagnosis of individuals, no treatment advice. WHO
+> cutoffs are shown only to describe the data. Bundled data are synthetic.
+> Results on synthetic data say nothing about real-world prediction.
+
+Simple Arabic step-by-step instructions for Windows: [`../docs/RUN_WINDOWS_AR.md`](../docs/RUN_WINDOWS_AR.md).
 
 ## 1. Setup (once)
 
 Needs Python 3.10+ and Node.js 18+.
 
 ```bash
-# from the repository root
 cd research
 python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
@@ -29,31 +31,21 @@ npm install
 
 ## 2. Run
 
-Two terminals:
-
 ```bash
 # Terminal 1 – Python engine (http://127.0.0.1:8000)
-cd research
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-python -m pulse_api.app
+cd research && python -m pulse_api.app
 
-# Terminal 2 – portal (http://localhost:5173)
-cd apps/pulse-portal
-npm run dev
+# Terminal 2 – app (http://localhost:5173)
+cd apps/pulse-portal && npm run dev
 ```
 
-Open http://localhost:5173. The **Analysis workspace (v0.1)** page opens first.
-"Engine connected" at the top right confirms the two parts are talking.
+On Windows, double-click `setup-windows.bat` once, then `start-pulse-x.bat`.
 
-### Using the workspace
-
-1. **Overview** → *Start with a synthetic example* (or go to *Data & mapping* and upload your own `.csv` / `.xlsx`).
-2. **Data & mapping**: check the preview, confirm which column is the date, indicator, value, sample size (optional) and known-truth label (optional, synthetic data only). Choose *aggregated* or *individual records*.
-3. **Data quality**: read the report. Blocking problems (for example two rows for the same week) must be fixed or handled with the duplicate policy.
-4. **Analysis settings**: indicator, weekly/monthly, direction, calibration window, EWMA (λ, L), CUSUM (k, h), Hybrid OR on/off, optional synthetic shift injection. Every default is marked *provisional*.
-5. **Detector results**: baseline, descriptive statistics, EWMA chart with limits and alarms, CUSUM chart, table view.
-6. **Comparison**: metrics side by side and an alarm timeline.
-7. **Export & report**: HTML report (print to PDF from the browser), Excel workbook, CSV, JSON.
+The app has seven pages: نظرة عامة (overview), رفع البيانات (upload, preview,
+column mapping), التحقق من البيانات (data validation), الفئات العمرية والإعدادات
+(age groups, data sufficiency, WHO table, settings), التحليل الإحصائي (baseline
+chart, EWMA, CUSUM, hybrid), النتائج والمقارنة (comparison, signals, simulation
+experiment), التصدير (export).
 
 ## 3. Test
 
@@ -62,40 +54,54 @@ cd research
 python -m pytest -q
 ```
 
-40 tests: hand-calculated EWMA / CUSUM / Hybrid OR / metric cases
-(`docs/REFERENCE_CASES.md`), validation, aggregation, baseline separation,
-injection, end-to-end runs on every sample file, exports and the API.
+105 tests (2026-12-20): hand-calculated EWMA / CUSUM / hybrid cases
+(`docs/REFERENCE_CASES.md`), unit conversion, age classification and WHO cutoffs,
+validation, aggregation, baseline separation, calibration against published
+run lengths, missing data, end-to-end runs on every sample file, exports and the API.
 
-Regenerate the synthetic samples (fixed seeds; a test checks the files match):
+## 4. Simulation experiment (separate from the tests)
+
+```bash
+python scripts/run_experiments.py            # 1,000 replicates per cell, ~20 s
+python scripts/run_experiments.py --quick    # small check run
+```
+
+Writes `experiments/main/` (results.csv, paired_delays.csv, calibrations.json,
+manifest.json, SUMMARY.md). The app shows the latest saved run.
+
+Regenerate the synthetic samples (fixed seed 20261220):
 
 ```bash
 python scripts/make_samples.py
 ```
 
-## 4. Layout
+## 5. Layout
 
 ```
 research/
-  pulse_engine/       engine (pure functions, no web code)
-    io.py             read CSV/Excel, suggest mapping
-    validation.py     missing values, invalid dates/values, duplicates, outliers
-    aggregation.py    weekly/monthly periods, explicit missing periods
-    baseline.py       calibration/monitoring split, baseline mean and SD
-    injection.py      optional synthetic step shift (monitoring window only)
-    detectors.py      EWMA, CUSUM, Hybrid OR
-    metrics.py        sensitivity, precision, false alarm rate, delay
+  pulse_engine/
+    hb.py             units, WHO 2024 age groups and cutoffs, classification
+    io.py             read CSV/Excel, suggest a column mapping
+    validation.py     Hb-only validation, unit conversion, documented exclusions
+    aggregation.py    weekly/monthly periods, missing periods, group sufficiency
+    baseline.py       reference/monitoring split, μ₀, σ₀, stability check
+    calibration.py    equal false-alarm calibration (EWMA, CUSUM, Hybrid OR)
+    detectors.py      EWMA, CUSUM, Hybrid OR rule
+    injection.py      optional synthetic step change (monitoring period only)
+    metrics.py        sensitivity, precision, false-alarm rate, delay
     descriptive.py    descriptive statistics
+    experiments.py    simulation experiment
     pipeline.py       end-to-end analysis -> one JSON-safe result
-    export.py         CSV / Excel / JSON / HTML report
+    export.py         Arabic HTML report, Excel, CSV, JSON
     synthetic.py      labelled synthetic Hb generators
     config.py         settings and provisional defaults
-  pulse_api/app.py    Flask API used by the portal (docs/API.md)
+  pulse_api/app.py    Flask API used by the app (docs/API.md)
   samples/            synthetic CSV and Excel files
-  scripts/            sample generator
+  experiments/main/   saved simulation results
+  scripts/            sample generator, experiment runner
   tests/              pytest suite
-  docs/               API.md, REFERENCE_CASES.md, METHODS.md
+  docs/               METHODS.md, AUDIT_PULSE_X.md, API.md, REFERENCE_CASES.md
 ```
 
-The existing Node API (`apps/pulse-api`) and its JavaScript detectors are not
-changed or used by this workflow. The legacy *Dashboard* page still talks to
-them. See `docs/METHODS.md` for formulas, assumptions and limitations.
+The legacy Node API (`apps/pulse-api`) and its JavaScript detectors are not
+changed; the audit (`docs/AUDIT_PULSE_X.md`) explains why they are not used.

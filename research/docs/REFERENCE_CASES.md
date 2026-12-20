@@ -101,3 +101,22 @@ delay is still **1** (calendar periods), and the missing period is not counted a
 ## M4. Undefined values
 
 With no alarms at all, precision = TP/(TP+FP) = 0/0 is **undefined** (reported as empty, not 0).
+
+## HR1. Hybrid OR rule (PULSE X definition)
+
+z = [0, 1, 2, −1, 4]; EWMA λ = 0.5, L = 3, exact limits; CUSUM k = 0.5, h = 2;
+both restart after a signal. Each part is shown as a fraction of its own limit:
+EWMA |Eₜ| / (L·cₜ) with cₜ = √(λ/(2−λ)·(1−(1−λ)^{2t})), CUSUM max(C⁺, C⁻) / h.
+
+| t | z | Eₜ | cₜ | EWMA ratio | C⁺ | C⁻ | CUSUM ratio | signal |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0 | 0 | 0.5 | 0 | 0 | 0 | 0 | no |
+| 2 | 1 | 0.5 | 0.559017 | 0.298142 | 0.5 | 0 | 0.25 | no |
+| 3 | 2 | 1.25 | 0.572822 | 0.727393 | 2.0 | 0 | 1.0 | no (1.0 is not > 1) |
+| 4 | −1 | 0.125 | 0.576222 | 0.072310 | 0.5 | 0.5 | 0.25 | no |
+| 5 | 4 | 2.0625 | 0.577068 | 1.191367 | 4.0 | 0 | 2.0 | **yes, both parts** |
+
+## HR2. Hybrid restart and missing period
+
+z = [4, missing, 0], same settings: signal at t = 1 (both parts restart), t = 2 is
+skipped (no value, state kept), t = 3 both ratios are 0.

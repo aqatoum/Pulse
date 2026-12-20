@@ -1,12 +1,18 @@
-# PULSE
+# PULSE X
 
-Population-level statistical early warning from routine laboratory data
-(research prototype). PULSE never diagnoses individuals or recommends treatment.
+Statistical early warning for **population-level hemoglobin (Hb)** averages from
+existing laboratory results — a student research prototype for **JISETF 2027**.
+PULSE X never diagnoses individuals or recommends treatment.
 
-- **Prototype v0.1 (upload → analyse → report):** see [`research/README.md`](research/README.md) for setup, run and test instructions.
-- Methods and limitations: [`research/docs/METHODS.md`](research/docs/METHODS.md)
+Team: Osama Qatoum (أسامة قطوم), Zaid Jbour (زيد جبور), Ali Saeed (علي سعيد),
+supervised by an educational supervisor. AI assistance is disclosed in
+[`AI_CONTRIBUTION_LOG.md`](AI_CONTRIBUTION_LOG.md).
+
+- **Run on Windows (Arabic, step by step):** [`docs/RUN_WINDOWS_AR.md`](docs/RUN_WINDOWS_AR.md) — `setup-windows.bat`, then `start-pulse-x.bat`
+- Engine, tests and experiment: [`research/README.md`](research/README.md)
+- Methods, sources and limitations: [`research/docs/METHODS.md`](research/docs/METHODS.md)
+- Audit of the earlier EWMA/CUSUM/hybrid code: [`research/docs/AUDIT_PULSE_X.md`](research/docs/AUDIT_PULSE_X.md)
 - Engine API: [`research/docs/API.md`](research/docs/API.md)
-- AI contribution log: [`AI_CONTRIBUTION_LOG.md`](AI_CONTRIBUTION_LOG.md)
 - Project codex: [`PULSE_CODEX/`](PULSE_CODEX/) · Arabic overview: [`README_PULSE.md`](README_PULSE.md)
 
 Quick start (two terminals):
@@ -15,5 +21,8 @@ Quick start (two terminals):
 cd research && python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 python -m pulse_api.app                      # engine on http://127.0.0.1:8000
 
-cd apps/pulse-portal && npm install && npm run dev   # portal on http://localhost:5173
+cd apps/pulse-portal && npm install && npm run dev   # app on http://localhost:5173
 ```
+
+The app interface is Arabic only. The legacy Node API (`apps/pulse-api`) and its
+dashboard pages are kept unchanged in the repository but are not part of PULSE X.

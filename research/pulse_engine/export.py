@@ -100,7 +100,7 @@ def _pct(v):
 def svg_chart(rows, lines, title, alarm_key=None, alarm_y=None, band=None, hline=None,
               width=900, height=260):
     """Small dependency-free line chart. lines = [(key, colour, dash, width)]."""
-    pad_l, pad_r, pad_t, pad_b = 56, 16, 30, 30
+    pad_l, pad_r, pad_t, pad_b = 56, (120 if hline else 16), 30, 30
     keys = [k for k, *_ in lines] + (list(band) if band else []) + ([hline[0]] if hline else [])
     vals = [r[k] for r in rows for k in keys if r.get(k) is not None]
     if not vals:
@@ -115,7 +115,7 @@ def svg_chart(rows, lines, title, alarm_key=None, alarm_y=None, band=None, hline
     Y = lambda v: pad_t + (height - pad_t - pad_b) * (1 - (v - lo) / (hi - lo))  # noqa: E731
     p = [f'<svg viewBox="0 0 {width} {height}" width="100%" role="img" '
          f'aria-label="{html.escape(title)}" xmlns="http://www.w3.org/2000/svg" '
-         'font-family="system-ui, Arial">']
+         'font-family="IBM Plex Sans Arabic, Segoe UI, Tahoma, Arial" style="direction:ltr">']
     for frac in (0, 0.25, 0.5, 0.75, 1):
         v = lo + frac * (hi - lo)
         p.append(f'<line x1="{pad_l}" x2="{width - pad_r}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" '
@@ -126,7 +126,7 @@ def svg_chart(rows, lines, title, alarm_key=None, alarm_y=None, band=None, hline
         p.append(f'<rect x="{X(cal[0]):.1f}" y="{pad_t}" width="{X(cal[-1]) - X(cal[0]):.1f}" '
                  f'height="{height - pad_t - pad_b}" fill="#64748b" opacity="0.07"/>'
                  f'<text x="{X(cal[0]) + 4:.1f}" y="{pad_t + 12}" font-size="10" fill="#475569">'
-                 'reference period</text>')
+                 'فترة المرجع</text>')
     if band:
         lo_k, hi_k = band
         pts = [(i, r[lo_k], r[hi_k]) for i, r in enumerate(rows)
@@ -134,15 +134,15 @@ def svg_chart(rows, lines, title, alarm_key=None, alarm_y=None, band=None, hline
         if pts:
             poly = " ".join(f"{X(i):.1f},{Y(h):.1f}" for i, _, h in pts) + " " + \
                 " ".join(f"{X(i):.1f},{Y(l):.1f}" for i, l, _ in reversed(pts))
-            p.append(f'<polygon points="{poly}" fill="#16a34a" opacity="0.10"/>')
+            p.append(f'<polygon points="{poly}" fill="#0f766e" opacity="0.12"/>')
     if hline:
         key, colour, label = hline
         v = next((r[key] for r in rows if r.get(key) is not None), None)
         if v is not None:
             p.append(f'<line x1="{pad_l}" x2="{width - pad_r}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" '
-                     f'stroke="{colour}" stroke-width="2"/><text x="{width - pad_r - 4}" '
-                     f'y="{Y(v) - 5:.1f}" font-size="11" text-anchor="end" fill="{colour}">'
-                     f'{html.escape(label)}</text>')
+                     f'stroke="{colour}" stroke-width="2.5"/><text x="{width - 4}" '
+                     f'y="{Y(v) + 4:.1f}" font-size="12" font-weight="700" text-anchor="end" '
+                     f'fill="{colour}" style="unicode-bidi:plaintext">{html.escape(label)}</text>')
     for k, colour, dash, w in lines:
         seg, segs = [], []
         for i, r in enumerate(rows):
@@ -186,19 +186,20 @@ def to_html(result: dict) -> bytes:
         tr = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in body)
         return f"<table><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table>"
 
-    ch_main = svg_chart(rows, [("value", "#1e293b", "", 1.6)], "Hb vs baseline",
+    ch_main = svg_chart(rows, [("value", "#1e293b", "", 1.6)], "متوسط Hb مقارنة بخط الأساس",
                         alarm_key="hybrid_alarm" if r["detectors"].get("hybrid") else "ewma_alarm",
                         band=("usual_low", "usual_high"),
-                        hline=("baseline_mean", "#15803d", f"baseline {base['mean']:.2f}"))
-    ch_ewma = svg_chart(rows, [("ewma", "#2563eb", "", 2), ("ewma_ucl", "#ea580c", "6 4", 1.5),
+                        hline=("baseline_mean", "#0f766e", f"خط الأساس {base['mean']:.2f}"))
+    mon = [x for x in rows if x["phase"] == "monitoring"]
+    ch_ewma = svg_chart(mon, [("ewma", "#2563eb", "", 2), ("ewma_ucl", "#ea580c", "6 4", 1.5),
                                ("ewma_lcl", "#ea580c", "6 4", 1.5)], "EWMA", alarm_key="ewma_alarm",
-                        hline=("baseline_mean", "#15803d", "baseline"))
-    ch_cusum = svg_chart(rows, [("cusum_plus", "#2563eb", "", 2), ("cusum_minus", "#ea580c", "", 2),
+                        hline=("baseline_mean", "#0f766e", "خط الأساس"))
+    ch_cusum = svg_chart(mon, [("cusum_plus", "#2563eb", "", 2), ("cusum_minus", "#ea580c", "", 2),
                                 ("cusum_h", "#475569", "6 4", 1.5)], "CUSUM", alarm_key="cusum_alarm",
                          alarm_y=lambda x: max(x.get("cusum_plus") or 0, x.get("cusum_minus") or 0))
     ch_h = ""
     if r["detectors"].get("hybrid"):
-        hr = [{**x, "one": 1.0 if x["phase"] == "monitoring" else None} for x in rows]
+        hr = [{**x, "one": 1.0} for x in mon]
         ch_h = svg_chart(hr, [("hybrid_ewma_ratio", "#2563eb", "", 2),
                               ("hybrid_cusum_ratio", "#ea580c", "", 2), ("one", "#dc2626", "6 4", 1.5)],
                          "Hybrid", alarm_key="hybrid_alarm",
@@ -282,13 +283,13 @@ th,td{{border:1px solid #e2e8f0;padding:5px 8px;text-align:right;vertical-align:
 قيمته <b>{base['mean']:.2f} {e(unit)}</b>، والتذبذب المعتاد بين الفترات (الانحراف المعياري) <b>{base['sd']:.3f}</b>.
 فترة المراقبة: {e(base['monitoring_start'])} إلى {e(base['monitoring_end'])}. خط الأساس لا يُحسب من فترة المراقبة.</p>
 <p class="note">فحص الاستقرار: الميل لكل فترة {_fmt(st.get('slope_per_period'), 4)}، الترابط الذاتي {_fmt(st.get('lag1_autocorrelation'), 2)}.
-{'تنبيه: قد لا تكون الفترة المرجعية مستقرة.' if st.get('flags') else 'لا توجد مؤشرات على عدم الاستقرار.'}</p>
+{'تنبيه: قد لا تكون فترة المرجع مستقرة.' if st.get('flags') else 'لا توجد مؤشرات على عدم الاستقرار.'}</p>
 <div class="chart">{ch_main}</div>
 <div class="legend"><span class="sw" style="background:#1e293b"></span>متوسط الهيموغلوبين لكل فترة
-<span class="sw" style="background:#15803d"></span>خط الأساس
-<span class="sw" style="background:#bbf7d0;height:10px"></span>المدى المعتاد (خط الأساس ± ضعفي التذبذب)
+<span class="sw" style="background:#0f766e"></span>خط الأساس
+<span class="sw" style="background:#cce5e2;height:10px"></span>المدى المعتاد (خط الأساس ± ضعفي التذبذب)
 <span class="sw" style="background:#dc2626;height:8px;border-radius:50%;width:8px"></span>إشارة
-· المنطقة الرمادية = الفترة المرجعية</div>
+· المنطقة الرمادية = فترة المرجع</div>
 
 <h2>4. المعايرة العادلة</h2>
 {cal_html or '<p>المعايرة غير مفعلة: المقارنة بين الطرق غير عادلة.</p>'}

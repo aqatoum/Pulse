@@ -38,3 +38,17 @@ def test_api_errors():
                                          "mapping": s["suggested_mapping"],
                                          "config": {"group": "m6_23"}})
     assert r.status_code == 422 and "Not enough data" in r.json["error"]
+
+
+def test_api_reference_and_experiments():
+    c = app.test_client()
+    ref = c.get("/engine/reference").get_json()
+    cut = {g["key"]: g["who_cutoff_g_l"] for g in ref["age_groups"]}
+    assert cut["m6_23"] == 105 and cut["y15_65_m"] == 130 and cut["u6m"] is None
+    exp = c.get("/engine/experiments")
+    if exp.status_code == 404:      # no saved run in this checkout
+        return
+    body = exp.get_json()
+    assert body["results"] and body["paired_delays"]
+    p = body["paired_delays"][0]
+    assert isinstance(p["ci95"], list) and len(p["ci95"]) == 2

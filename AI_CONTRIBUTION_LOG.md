@@ -32,3 +32,29 @@ student; **S+AI** = student work with AI help; **S** = student; **SUP** = superv
 **Results produced in this session:** only software checks (tests passing, an
 end-to-end browser run on synthetic data). No scientific results, no claims of
 validation, and no evidence about EWMA vs CUSUM vs Hybrid performance.
+
+---
+
+## 2026-12-20 — PULSE X (Hb only, Arabic app) (branch `claude/project-thread-bop4ot`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.5, via Claude Code.
+- **Directed by:** Ahmad Qatoum (project owner), written brief "PULSE X" and follow-up requests: Arabic-only app, professional home page, all analyses re-checked, a baseline chart that non-specialists understand.
+- **Team:** Osama Qatoum, Zaid Jbour, Ali Saeed; educational supervisor. **Student involvement in this session: none.** Nothing below has been reviewed by the students or the supervisor yet. No individual roles are assigned here.
+
+| Item | What the AI did | Provenance now | Human check still needed |
+|---|---|---|---|
+| Audit | Read the legacy JS EWMA/CUSUM/consensus code and v0.1; wrote `research/docs/AUDIT_PULSE_X.md` | AI | Team re-checks each finding in the code |
+| Hb reference research | Read WHO 2024 Hb cutoff guideline (Table 2, via a mirror copy because who.int was blocked) and coded the age groups and cutoffs (`hb.py`) | AI | Team checks the table against the official WHO PDF |
+| Public dataset search | Searched for public Hb datasets (NHANES CBC, Mendeley tnswkb4bt8, Kaggle); found none with usable dates | AI | Team may repeat the search |
+| Engine | Wrote `hb.py`, `calibration.py`, `experiments.py`; rewrote validation, aggregation, baseline, config, pipeline, export, synthetic; added `hybrid_or_rule` | AI | Study formulas in `docs/METHODS.md`; code review with supervisor |
+| Settings | Chose provisional values: ARL₀ 104 weeks, λ 0.2, k 0.5, min 10 tests/period, 80 % sufficiency, reference period min(52, T/2), equal hybrid allocation | AI | **Team decisions**, not protocol decisions |
+| Tests | Wrote/updated tests (105 passing on 2026-12-20) and hand cases HR1/HR2 | AI | Students re-calculate hand cases on paper |
+| Simulation experiment | Designed and ran the synthetic experiment (`experiments/main/`) | AI | Results are exploratory; team interprets them |
+| App | Rewrote the React app as an Arabic-only, seven-page PULSE X interface with custom SVG charts; added the IBM Plex Sans Arabic font (OFL licence) | AI | Arabic wording: language reviewer + science teacher; students approve every statement |
+| Docs and scripts | `METHODS.md`, `API.md`, READMEs, `docs/RUN_WINDOWS_AR.md`, Windows `.bat` files, this entry | AI | – |
+
+**Results produced in this session:** software checks (105 tests, browser run of
+all seven pages) and one exploratory simulation on synthetic data. In that
+simulation 68 of 72 hybrid-vs-single-method delay comparisons showed no clear
+difference; 4 favoured the hybrid by about one day (unadjusted CIs). No claim of
+hybrid superiority, clinical validity or real-world prediction is made.
