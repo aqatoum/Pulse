@@ -25,6 +25,10 @@ for analysis errors, the `"quality"` report.
 | GET | `/engine/scenarios` | – | the ten synthetic test scenarios and the saved results of repeating each 500 times |
 | POST | `/engine/scenarios/<key>?draw=1` | – | same as upload, for one scenario; another `draw` is another random sample |
 | GET | `/engine/scenarios/<key>/file?draw=1` | – | the scenario as a CSV file |
+| GET | `/engine/white` | – | the ready white-cell examples |
+| POST | `/engine/white/files` | form field `file` | reads a white-cell file: `mapping`, `check` (what was read, conversions, errors) and `result` (weekly series, levels, explanation) or null |
+| POST | `/engine/white/files/<id>` | `mapping`, `reference` [first, last week], `min_tests` | same file again with corrected choices |
+| GET, POST | `/engine/white/examples/<key>?draw=1` | – | an example as CSV (GET) or analysed (POST) |
 | POST | `/engine/datasets/<id>/validate` | `{mapping, config?}` | `{quality, groups}`: data-quality report; age distribution, per-group data sufficiency, WHO cutoff summary |
 | POST | `/engine/analyses` | `{dataset_id, mapping, config}` | `{result}` full analysis (see below); 422 with `quality` if blocked |
 | GET | `/engine/analyses/<id>/export/<fmt>` | `fmt` = `csv`, `xlsx`, `json`, `html`; `?inline=1` shows HTML in the browser | file download |

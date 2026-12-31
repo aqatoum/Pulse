@@ -5,78 +5,52 @@ import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-400.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-600.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-700.css";
-import "./pages/workspace/workspace.css";
-import WhiteStory from "./pages/story/WhiteStory.jsx";
+import "./pages/site/site.css";
+import Home from "./pages/site/Home.jsx";
+import Analysis from "./pages/site/Analysis.jsx";
+import Method from "./pages/site/Method.jsx";
 import { saveOffline } from "./pages/workspace/browserEngine.js";
+import { SUPERVISOR, TEAM } from "./pages/workspace/text.js";
 
-// The detailed analysis pages and the Python engine load only when someone opens them.
-const WorkspacePage = lazy(() => import("./pages/workspace/WorkspacePage.jsx"));
-const HbStory = lazy(() => import("./pages/story/HbStory.jsx"));
-const TryPage = lazy(() => import("./pages/try/TryPage.jsx"));
+// PULSE X (JISETF 2027), Arabic only. Rebuilt on 2026-12-31 as three simple pages (pages/site):
+// the idea in drawings, the analysis, and the method.
+// The earlier screens (white-cell story, hemoglobin story and upload, detailed pages) are kept, are not linked
+// from the site, and still open at their old addresses (#problem, #hb, #try-hb, #lab). See pages/old/Old.jsx.
+const Old = lazy(() => import("./pages/old/Old.jsx"));
 
-const STORY_ONLY = Boolean(import.meta.env.VITE_STORY_ONLY);
-const VIEWS = [["story", "الشرح"], ["try", "جرّب الهيموغلوبين"], ["lab", "للمختصين"]];
-const viewNow = () => ({ "#try": "try", "#lab": "lab" }[window.location.hash] || (window.location.hash.startsWith("#hb") ? "hb" : "story"));
+const PAGES = { home: ["الفكرة", Home], analysis: ["التحليل", Analysis], method: ["المنهجية", Method] };
+const OLD = /^#(problem|white-cells|guards|evidence|truth|hb.*|try-hb|lab)$/;
+const now = () => {
+  const h = window.location.hash;
+  return OLD.test(h) ? "old" : h === "#try" ? "analysis" : PAGES[h.slice(1)] ? h.slice(1) : "home";
+};
 
-// PULSE X (JISETF 2027): the whole interface is Arabic only, with no language switch
-// (team decision, 2026-12-20). The legacy dashboard and methodology pages
-// (pages/SurveillanceDashboard.jsx, pages/MethodologyPage.jsx, Node API) are kept in
-// the repository unchanged but are no longer shown, because they are not part of the
-// Hb-only PULSE X scope.
-//
-// Since 2026-12-31 the main subject is early warning from white blood cells. The app opens on
-// five simple screens about it (pages/story/WhiteStory.jsx). Hemoglobin is the second example:
-// #hb is its older seven-screen story. #try is the simple "upload hemoglobin tests and see the curve" page (pages/try).
-// The detailed pages (pages/workspace) are at #lab.
 export default function App() {
-  const [view, setView] = useState(viewNow);
+  const [page, setPage] = useState(now);
 
   useEffect(() => {
-    const onHash = () => { setView(viewNow()); window.scrollTo(0, 0); };
+    document.documentElement.setAttribute("lang", "ar");
+    document.documentElement.setAttribute("dir", "rtl");
+    const onHash = () => { setPage(now()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", onHash);
     const t = setTimeout(saveOffline, 4000);
     return () => { window.removeEventListener("hashchange", onHash); clearTimeout(t); };
   }, []);
 
-  useEffect(() => {
-    document.documentElement.setAttribute("lang", "ar");
-    document.documentElement.setAttribute("dir", "rtl");
-  }, []);
-
+  if (page === "old") return <Suspense fallback={<p>جارٍ فتح الصفحة…</p>}><Old /></Suspense>;
+  const Page = PAGES[page][1];
   return (
-    <div className="pxShell" dir="rtl">
-      <header className="pxTop">
-        <div className="pxBrand">
-          <div className="pxLogo">X</div>
-          <div>
-            <div className="pxBrandName">PULSE X</div>
-            <div className="pxBrandSub">إنذار مبكر من فحوص الدم على مستوى المجتمع</div>
-          </div>
-        </div>
-        {STORY_ONLY
-          ? <span className="pxTopBadge">JISETF 2027 · نموذج بحثي تعليمي</span>
-          : (
-            <nav className="pxViews" aria-label="أقسام الموقع">
-              {VIEWS.map(([key, name]) => (
-                <a key={key} href={key === "story" ? "#problem" : `#${key}`} aria-current={view === key ? "page" : undefined}>{name}</a>
-              ))}
-            </nav>
-          )}
+    <div className="site" dir="rtl">
+      <header className="top">
+        <a className="mark" href="#home" dir="ltr">PULSE <b>X</b></a>
+        <nav aria-label="صفحات الموقع">
+          {Object.entries(PAGES).map(([k, [name]]) => <a key={k} href={`#${k}`} aria-current={page === k ? "page" : undefined}>{name}</a>)}
+        </nav>
       </header>
-
-      <main className="pxMain">
-        <Suspense fallback={<p>جارٍ فتح الصفحة…</p>}>
-          {view === "lab" && <WorkspacePage />}
-          {view === "try" && <TryPage />}
-          {view === "hb" && <HbStory>{!STORY_ONLY && <div className="stLinks"><a className="stTry" href="#try">جرّب بنفسك: ارفع فحوص هيموغلوبين</a></div>}</HbStory>}
-          {view === "story" && <WhiteStory><div className="stLinks"><a className="stTry" href="#hb-idea">مثال ثانٍ: الهيموغلوبين</a></div></WhiteStory>}
-        </Suspense>
-      </main>
-
-      <footer className="pxFoot">
-        <span>PULSE X © {new Date().getFullYear()} · JISETF 2027 · نموذج بحثي تعليمي</span>
-        <span>•</span>
-        <span>يرصد المجموعات فقط، ولا يشخّص الأفراد ولا يوصي بعلاج</span>
+      <main><Page /></main>
+      <footer className="foot">
+        <p>فريق المشروع: {TEAM.join("، ")}. المشرف: {SUPERVISOR}.</p>
+        <p>نموذج بحثي تعليمي لمعرض <bdi>JISETF 2027</bdi>. يراقب المجموعات فقط، ولا يشخّص أحدًا ولا يقترح علاجًا. استُخدم الذكاء الاصطناعي في البرمجة وكتابة النصوص، وهذا موثّق.</p>
       </footer>
     </div>
   );

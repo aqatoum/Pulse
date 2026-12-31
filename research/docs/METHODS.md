@@ -251,3 +251,43 @@ changed afterwards. One run; output in `experiments/white_cells/results.json`.
 
 What the data support: the weekly share rose in the same weeks as the influenza wave in all three hospitals that have
 autumn 2024 data. What they do not support yet: that the alert reliably comes **before** the registered wave.
+
+### 15.1 White-cell files uploaded by a user (`pulse_engine/white_file.py`)
+
+- Individual results (date, value, unit) or weekly counts (results, results above 10 ×10⁹/L). Same marker, limits and three levels as above.
+- Units: 10⁹/L, 10³/µL and K/µL are equal; cells/µL and /mm³ are divided by 1000. Order: unit column, column title, then the
+  median (3–30 or 3,000–30,000). Anything else is asked, never guessed. Every conversion is shown.
+- Usual period: the first 21 usable weeks when at least 29 exist, otherwise the first 12. The user can change it. This default
+  is a convenience, not part of the protocol: only the user knows which months were quiet.
+- A week needs 200 results; 100 or 50 can be chosen, with a warning.
+- Repeated results of one person cannot be removed, because files with patient identifiers are refused.
+- Examples: the weekly totals of hospitals 1285 and 1151, and four synthetic files (project seed, first draw shown first, other
+  draws on request). The first "nothing changes" draw contains false alerts and is shown as it came out.
+- Blank results, unreadable dates and impossible values are left out; the number and the reason are always shown.
+
+### 15.2 Third vote: Farrington (added 2026-12-31, after the final test)
+
+- **Method.** `pulse_engine/farrington.py`: quasi-Poisson log-linear model (Farrington et al. 1996, *J R Stat Soc A* 159:547–563) on
+  the same week ±3 in the last 3 to 5 years, with down-weighting of past outbreaks, a trend only when p < 0.05 and it does not
+  extrapolate, and an upper limit on the 2/3-power scale. No signal with fewer than 5 high results in 4 weeks.
+- **Suitable for a share?** The method is for counts. We model the *number* of high results with the number of results as an
+  offset, so the expected value is a rate and a busy week is not a signal. The improved method in R offers the same offset.
+- **Limit.** One-sided 1 %, about one false signal in 100 weeks, to be close to EWMA and CUSUM (one in 104 each on normal noise).
+  Fixed before the simulation below was run; not changed afterwards.
+- **Check.** Limits equal those of `algo.farrington` (R package surveillance 1.22.1) to five digits on simulated counts with
+  constant size, with and without trend (`tests/test_farrington.py`). The offset has its own test, not a comparison with R.
+- **When it votes.** Only with at least 4 usable weeks out of 7 in each of three past years. The real files are shorter than two
+  years, so there it never votes and **the results of the final test are unchanged**.
+- **Restart.** EWMA and CUSUM start again after any alert (two votes). Farrington has no memory.
+- **Usual level of long files.** A file with more than three years learns from its first 156 weeks, so every season is included.
+
+False alerts and detection (`scripts/three_methods.py`, synthetic, 1000 four-year samples, 1000 results a week):
+
+| Share of watched years with at least one signal | EWMA | CUSUM | Farrington | EWMA + CUSUM rule | three-vote rule |
+|---|---|---|---|---|---|
+| Nothing changes | 26 % | 26 % | 50 % | 19 % | **23 %** |
+| Ordinary winter, results 4 % higher | 84 % | 80 % | 46 % | 78 % | **78 %** |
+
+A 4 % rise for ten weeks was found in every sample, by the median in week 2, with either rule. So **the third vote brought no clear
+gain in these simulations**, and it adds a few false alerts. Farrington handles winter better, but EWMA and CUSUM together can
+still outvote it. A seasonal usual level for EWMA and CUSUM is the obvious next improvement; it is not done and needs approval.

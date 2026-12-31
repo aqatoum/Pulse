@@ -43,6 +43,7 @@ def build() -> dict:
                     "ewma": round(max(0.0, r["ewma"] / r["ewma_limit"]), 3), "cusum": round(r["cusum"] / LIMITS["h"], 3),
                     "level": LEVELS[int(r["level"])]} for t, r in guards.iterrows()],
         "hospitals": [{k: (round(v, 2) if isinstance(v := h.get(k), float) else v) for k in keep} for h in res["hospitals"]],
+        "three": json.loads((DIR / "three_methods.json").read_text(encoding="utf-8")),
         "target_early": res["target_early"], "target_quiet": res["target_quiet"],
     }
 
