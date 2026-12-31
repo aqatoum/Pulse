@@ -8,6 +8,7 @@ Team: Osama Qatoum (أسامة قطوم), Zaid Jbour (زيد جبور), Ali Saee
 supervised by an educational supervisor. AI assistance is disclosed in
 [`AI_CONTRIBUTION_LOG.md`](AI_CONTRIBUTION_LOG.md).
 
+- **One public link, nothing to install (Arabic guide):** [`docs/ONE_LINK_AR.md`](docs/ONE_LINK_AR.md)
 - **Run on Windows (Arabic, step by step):** [`docs/RUN_WINDOWS_AR.md`](docs/RUN_WINDOWS_AR.md) — `setup-windows.bat`, then `start-pulse-x.bat`
 - Engine, tests and experiment: [`research/README.md`](research/README.md)
 - Methods, sources and limitations: [`research/docs/METHODS.md`](research/docs/METHODS.md)

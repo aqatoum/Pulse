@@ -1,3 +1,5 @@
+import { IN_BROWSER } from "./browserEngine.js";
+
 // PULSE X interface text. The whole interface is Arabic only (decision 2026-12-20).
 // Engine messages arrive in English; arMessage() translates the known ones.
 
@@ -92,7 +94,9 @@ const PATTERNS = [
   [/Could not read CSV/, () => "تعذّرت قراءة ملف CSV."],
   [/The file has no data rows/, () => "الملف لا يحتوي صفوف بيانات."],
   [/No file received/, () => "لم يصل أي ملف."],
-  [/ENGINE_UNREACHABLE/, () => "محرك التحليل غير متصل. شغّله أولًا (انظر دليل التشغيل)."],
+  [/ENGINE_UNREACHABLE/, () => IN_BROWSER
+    ? "تعذّر تشغيل محرك التحليل في المتصفح. تحقق من الإنترنت وحدّث الصفحة، ثم أعد المحاولة."
+    : "محرك التحليل غير متصل. شغّله أولًا (انظر دليل التشغيل)."],
 ];
 
 export function arMessage(msg) {

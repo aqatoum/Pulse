@@ -58,3 +58,22 @@ all seven pages) and one exploratory simulation on synthetic data. In that
 simulation 68 of 72 hybrid-vs-single-method delay comparisons showed no clear
 difference; 4 favoured the hybrid by about one day (unadjusted CIs). No claim of
 hybrid superiority, clinical validity or real-world prediction is made.
+
+---
+
+## 2026-12-31 — One public link (branch `claude/project-thread-ssp5w6`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code.
+- **Directed by:** Ahmad Qatoum, who asked for an easy way to run the project from one link that stays available.
+- **Student involvement in this session: none.**
+
+| Item | What the AI did | Provenance now | Human check still needed |
+|---|---|---|---|
+| `apps/pulse-portal/web-link/*`, `browserEngine.js` | Made a server-free version: the unchanged Python engine runs in the browser through Pyodide (WebAssembly) | AI | Team should be able to explain that the same Python code runs in the browser |
+| `WorkspacePage.jsx`, `api.js`, `text.js`, `workspace.css` | Added the engine start-up message, the synthetic-data notice and browser-made downloads | AI | Arabic wording: language reviewer + science teacher |
+| `.github/workflows/publish-web.yml` | Runs the tests, then builds and publishes the link | AI | – |
+| `docs/ONE_LINK_AR.md`, METHODS limitation 8 | Wrote the guide and corrected the limitation | AI | – |
+
+**Results produced in this session:** software checks only. For the sample file, the
+browser version and the local server gave the same analysis values. No engine code,
+method or default changed, and there are no new scientific results.

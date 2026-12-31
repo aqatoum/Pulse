@@ -1,6 +1,9 @@
 // Client for the PULSE Python engine API (research/pulse_api/app.py).
 // Contract: research/docs/API.md. In development Vite proxies /engine to http://127.0.0.1:8000.
 
+import { IN_BROWSER, browserFetch } from "./browserEngine.js";
+
+export { IN_BROWSER };
 export const ENGINE_BASE = (import.meta.env.VITE_ENGINE_URL || "/engine").trim().replace(/\/+$/, "");
 
 // Arabic labels such as "6–23 شهرًا" are shown inside right-to-left text, where the
@@ -21,7 +24,7 @@ function isolateRanges(obj) {
 async function call(path, options = {}) {
   let res;
   try {
-    res = await fetch(`${ENGINE_BASE}${path}`, options);
+    res = await (IN_BROWSER ? browserFetch(path, options) : fetch(`${ENGINE_BASE}${path}`, options));
   } catch {
     throw Object.assign(new Error("ENGINE_UNREACHABLE"), { unreachable: true });
   }
@@ -61,6 +64,13 @@ export const engine = {
     call(`/datasets/${datasetId}/validate`, json({ mapping, config })),
   analyse: (datasetId, mapping, config) =>
     call("/analyses", json({ dataset_id: datasetId, mapping, config })),
+  // One-link version: there is no server address to link to, so make the file here.
+  exportFile: async (analysisId, fmt) => {
+    const res = await browserFetch(`/analyses/${analysisId}/export/${fmt}`);
+    if (!res.ok) throw new Error((await res.json()).error);
+    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition"))?.[1] || `pulse.${fmt}`;
+    return { url: URL.createObjectURL(await res.blob()), name };
+  },
   exportUrl: (analysisId, fmt, inline = false) =>
     `${ENGINE_BASE}/analyses/${analysisId}/export/${fmt}${inline ? "?inline=1" : ""}`,
 };

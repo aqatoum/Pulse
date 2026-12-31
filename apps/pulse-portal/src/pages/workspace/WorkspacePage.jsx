@@ -3,7 +3,7 @@
 // results & comparison, export. All calculations happen in the Python engine
 // (research/pulse_engine) through the local API; this page only displays them.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { engine } from "./api.js";
+import { engine, IN_BROWSER } from "./api.js";
 import {
   AgeBars, AlarmTimeline, BaselineChart, CusumChart, EwmaChart, HybridChart, TrendChart,
 } from "./charts.jsx";
@@ -93,7 +93,14 @@ function Provisional() {
 
 /* ------------------------------------------------------------------ pages */
 
-function OverviewPage({ go, health }) {
+function engineStatus(health, starting) {
+  if (health) return { cls: "ok", text: `محرك التحليل ${IN_BROWSER ? "جاهز" : "متصل"} (الإصدار ${health.engine_version})` };
+  if (IN_BROWSER && starting) return { cls: "wait", text: "يُجهَّز محرك التحليل… قد يستغرق ذلك دقيقة في أول مرة" };
+  return { cls: "bad", text: IN_BROWSER ? "تعذّر تجهيز محرك التحليل. تحقق من الإنترنت وحدّث الصفحة" : "محرك التحليل غير متصل" };
+}
+
+function OverviewPage({ go, health, starting }) {
+  const status = engineStatus(health, starting);
   return (
     <div className="pxStack">
       <section className="pxHero">
@@ -105,11 +112,14 @@ function OverviewPage({ go, health }) {
             وينبّه عندما يبتعد المتوسط عن مستواه المعتاد.
           </p>
           <div className="pxHeroActions">
-            <button className="pxBtn primary" onClick={() => go("upload")}>ابدأ التحليل</button>
-            <span className={`pxStatus ${health ? "ok" : "bad"}`}>
-              {health ? `محرك التحليل متصل (الإصدار ${health.engine_version})` : "محرك التحليل غير متصل"}
-            </span>
+            <button className="pxBtn primary" disabled={IN_BROWSER && !health} onClick={() => go("upload")}>ابدأ التحليل</button>
+            <span className={`pxStatus ${status.cls}`} role="status">{status.text}</span>
           </div>
+          {IN_BROWSER && (
+            <p className="pxSmall pxMuted">
+              يعمل التحليل كله داخل متصفحك، ولا يُرسَل أي ملف إلى الإنترنت. استخدم بيانات اصطناعية فقط، ولا تستخدم بيانات مرضى.
+            </p>
+          )}
         </div>
         <div className="pxHeroArt" aria-hidden="true">
           <svg viewBox="0 0 320 180">
@@ -803,8 +813,26 @@ function ExperimentCard({ experiments }) {
   );
 }
 
-function ExportPage({ result }) {
+function ExportPage({ result, run }) {
   const id = result.analysis_id;
+  const download = (fmt) => run(async () => {
+    const { url, name } = await engine.exportFile(id, fmt);
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+  const openReport = () => {
+    const tab = window.open("", "_blank"); // opened during the click, so it is not blocked
+    run(async () => {
+      try {
+        const { url } = await engine.exportFile(id, "html");
+        if (tab) tab.location = url;
+      } catch (e) {
+        tab?.close();
+        throw e;
+      }
+    });
+  };
   const items = [
     { fmt: "html", label: "التقرير (HTML بالعربية)", desc: "صفحة تقرير جاهزة للطباعة أو الحفظ PDF، فيها الرسوم والجداول والإفصاح." },
     { fmt: "xlsx", label: "ملف Excel", desc: "السلسلة الزمنية، المقارنة، جودة البيانات، الفئات العمرية، المعايرة، الإعدادات." },
@@ -818,12 +846,16 @@ function ExportPage({ result }) {
           {items.map((it) => (
             <li key={it.fmt}>
               <div><b>{it.label}</b><span className="pxSmall pxMuted">{it.desc}</span></div>
-              <a className="pxBtn primary" href={engine.exportUrl(id, it.fmt)} download>تنزيل</a>
+              {IN_BROWSER
+                ? <button className="pxBtn primary" onClick={() => download(it.fmt)}>تنزيل</button>
+                : <a className="pxBtn primary" href={engine.exportUrl(id, it.fmt)} download>تنزيل</a>}
             </li>
           ))}
         </ul>
         <div className="pxActions">
-          <a className="pxBtn ghost" href={engine.exportUrl(id, "html", true)} target="_blank" rel="noreferrer">افتح التقرير في نافذة جديدة</a>
+          {IN_BROWSER
+            ? <button className="pxBtn ghost" onClick={openReport}>افتح التقرير في نافذة جديدة</button>
+            : <a className="pxBtn ghost" href={engine.exportUrl(id, "html", true)} target="_blank" rel="noreferrer">افتح التقرير في نافذة جديدة</a>}
         </div>
       </Card>
       <Card title="ما يسجله كل تقرير" wide>
@@ -843,6 +875,7 @@ function ExportPage({ result }) {
 export default function WorkspacePage() {
   const [page, setPage] = useState("overview");
   const [health, setHealth] = useState(null);
+  const [starting, setStarting] = useState(true);
   const [samples, setSamples] = useState([]);
   const [reference, setReference] = useState(null);
   const [experiments, setExperiments] = useState(null);
@@ -855,7 +888,7 @@ export default function WorkspacePage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    engine.health().then(setHealth).catch(() => setHealth(null));
+    engine.health().then(setHealth).catch(() => setHealth(null)).finally(() => setStarting(false));
     engine.samples().then((r) => setSamples(r.samples)).catch(() => {});
     engine.reference().then(setReference).catch(() => {});
     engine.experiments().then(setExperiments).catch(() => setExperiments(null));
@@ -928,7 +961,7 @@ export default function WorkspacePage() {
 
       {page !== "overview" && <h2 className="pxPageTitle">{PAGES[idx].label}</h2>}
 
-      {page === "overview" && <OverviewPage go={setPage} health={health} />}
+      {page === "overview" && <OverviewPage go={setPage} health={health} starting={starting} />}
       {page === "upload" && (
         <UploadPage samples={samples} dataset={dataset} mapping={mapping} setMapping={setMapping}
           onFile={onFile} onSample={onSample} onValidate={() => validate()} busy={busy} />
@@ -940,7 +973,7 @@ export default function WorkspacePage() {
       )}
       {page === "analysis" && result && <AnalysisPage result={result} go={setPage} />}
       {page === "results" && result && <ResultsPage result={result} experiments={experiments} go={setPage} />}
-      {page === "export" && result && <ExportPage result={result} />}
+      {page === "export" && result && <ExportPage result={result} run={run} />}
     </div>
   );
 }

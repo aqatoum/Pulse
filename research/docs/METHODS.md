@@ -170,5 +170,5 @@ who.int, doi.org, cdc.gov or mendeley.com directly, so the team should click eac
 5. One hybrid rule (OR, equal allocation) is implemented; others (AND, CUSUM of EWMA) are not.
 6. Single-file results in the app describe one series only; they are not statistical comparisons.
 7. In "all ages" analyses of the sample file, the known change affects only the 5–11 group, so it is diluted; the label marks the change period for every row.
-8. Local, single-user, in-memory API; no authentication; not for deployment or real patient data.
+8. The API server is local, single-user, in-memory and without authentication: do not put it on a public server. The public link (`docs/ONE_LINK_AR.md`) has no server; the same engine runs inside each visitor's browser and files stay on the device. Neither version is for real patient data.
 9. Arabic wording should be reviewed by a language reviewer and a science teacher; the team must be able to explain every statement.
