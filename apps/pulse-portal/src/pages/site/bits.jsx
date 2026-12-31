@@ -19,6 +19,15 @@ const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان",
 export const month = (iso) => MONTHS[+iso.slice(5, 7) - 1];
 export const day = (iso) => `${+iso.slice(8)} ${month(iso)} ${iso.slice(0, 4)}`;
 
+const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+// A week as people read it: from Sunday to Saturday (or the source's own week for files that are already weekly).
+export function weekText(iso) {
+  const a = new Date(`${iso}T00:00:00Z`), b = new Date(+a + 6 * 864e5);
+  const end = b.toISOString().slice(0, 10), sameYear = iso.slice(0, 4) === end.slice(0, 4);
+  return `من ${DAYS[a.getUTCDay()]} ${sameYear ? `${a.getUTCDate()} ${month(iso)}` : day(iso)} إلى ${DAYS[b.getUTCDay()]} ${day(end)}`;
+}
+export const weeksCount = (n) => (n === 1 ? "أسبوعًا واحدًا" : n === 2 ? "أسبوعين" : n <= 10 ? `${n} أسابيع` : `${n} أسبوعًا`);
+
 export const Badge = ({ level }) => <i className={`sig ${level}`} aria-hidden="true">{LEVELS[level].sign}</i>;
 
 export function Rule() {

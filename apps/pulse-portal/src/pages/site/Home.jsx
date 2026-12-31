@@ -76,6 +76,7 @@ export default function Home() {
       <section className="intro">
         <div className="wrap">
           <h1>مريض واحد لا يكفي. ألف فحص قد يكشف إشارة.</h1>
+          <p className="goal">هدفنا: أن ننبّه الجهة الصحية عندما ترتفع نتائج المجموعة عن المعتاد، حتى تتحقق من السبب.</p>
           <div className="two">
             <figure className="one">
               <figcaption>الطبيب يرى مريضًا واحدًا</figcaption>
@@ -107,6 +108,12 @@ export default function Home() {
         </ol>
         <h2>متى نصدر تنبيهًا؟</h2>
         <Rule />
+        <h2>ما الفائدة التي نأملها؟</h2>
+        <ul className="gain">
+          <li><b>نستفيد من فحوص موجودة</b><span>المختبرات تفحص الناس كل يوم. نحن ننظر إلى النتائج نفسها مرة ثانية، كمجموعة.</span></li>
+          <li><b>نعرف متى نسأل</b><span>الإشارة تقول للجهة الصحية: هذا الأسبوع مختلف، تحققوا.</span></li>
+          <li><b>نتابع مع السنين</b><span>كل أسبوع جديد يجعلنا نعرف المعتاد أكثر.</span></li>
+        </ul>
       </section>
 
       <section className="future">

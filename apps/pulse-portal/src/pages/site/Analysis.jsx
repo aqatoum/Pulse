@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { engine, IN_BROWSER } from "../workspace/api.js";
 import { arMessage } from "../workspace/text.js";
 import story from "../story/white_story.json";
-import { Badge, LEVELS, LTR, METHODS, count, day, month, per1000 } from "./bits.jsx";
+import { Badge, LEVELS, LTR, METHODS, count, day, month, per1000, weekText, weeksCount } from "./bits.jsx";
 
 /* ---------------------------------------------------------------- the curve */
 
@@ -62,6 +62,7 @@ function Curve({ result, at, setAt }) {
             {ticks.map(([d, i]) => <text key={d} x={x(i)} y={H - 10} textAnchor="middle">{cut === 4 ? d.slice(0, 4) : month(d)}</text>)}
             <path className="base" d={`M${L} ${y(usual)}H${w}`} />
             <path className="line" d={line} />
+            <text className="usual" x={w - 16} y={y(usual) + 18} textAnchor="end">المعتاد {Math.round(usual)}</text>
             {sel >= 0 && <path className="here" d={`M${x(sel)} ${up}V${down}`} />}
             {gap > 5 && rows.map((r, i) => r.high !== null && <circle key={r.week} className="cell" cx={x(i)} cy={y(r.high * 10)} r={Math.min(4, gap / 2)} />)}
             {rows.map((r, i) => (r.level === "alert" || r.level === "watch") && (
@@ -77,6 +78,34 @@ function Curve({ result, at, setAt }) {
   );
 }
 
+/* ---------------------------------------------- how the usual line is made */
+
+function Baseline({ result, real }) {
+  const weeks = result.series.filter((r) => r.phase === "usual" && r.high !== null);
+  const v = weeks.map((r) => r.high * 10), lo = Math.min(...v), hi = Math.max(...v), one = weeks[0];
+  const x = (i) => 14 + (i / (v.length - 1)) * 292, y = (n) => 104 - ((n - lo) / (hi - lo)) * 88;
+  return (
+    <section>
+      <h2>كيف رُسم خط الأساس؟</h2>
+      <ol className="how">
+        <li><b>نحسب كل أسبوع</b>
+          <p className="sum3" dir="ltr">{count(one.n_high)} ÷ {count(one.n)} × 1000 = <strong>{per1000(one.high)}</strong></p>
+          <span>في الأسبوع الأول من فترة التعلّم: {count(one.n_high)} نتيجة مرتفعة من {count(one.n)} فحصًا، أي {per1000(one.high)} من كل 1000.</span></li>
+        <li><b>نجمع {weeksCount(weeks.length)}</b>
+          <svg viewBox="0 0 320 120" direction="ltr" aria-hidden="true">
+            {v.map((n, i) => <circle key={weeks[i].week} className="cell" cx={x(i)} cy={y(n)} r={v.length > 60 ? 3 : 5} />)}
+            <path className="base" d={`M0 ${y(result.usual * 10)}H320`} />
+          </svg>
+          <span>أقل أسبوع كان {Math.round(lo)}، وأعلى أسبوع {Math.round(hi)}.</span></li>
+        <li><b>نأخذ المتوسط</b>
+          <p className="sum3"><strong>{per1000(result.usual)}</strong></p>
+          <span>هذا هو خط الأساس. معناه: في الوقت المعتاد نتوقع نحو {per1000(result.usual)} نتيجة مرتفعة من كل 1000 فحص.</span></li>
+      </ol>
+      {real && <p className="soft">أسابيع التعلّم هنا من أيار إلى أيلول، بعيدًا عن موجة الشتاء. حددناها قبل الاختبار النهائي.</p>}
+    </section>
+  );
+}
+
 /* ------------------------------------------------------ the three methods */
 
 function Votes({ result, at, setAt }) {
@@ -88,7 +117,7 @@ function Votes({ result, at, setAt }) {
       <h2>ماذا رأت الطرق الثلاث؟</h2>
       <div className="week">
         <button type="button" disabled={n === 0} onClick={() => setAt(seen[n - 1])}>السابق</button>
-        <p><b>أسبوع {day(r.week)}</b>{per1000(r.high)} نتيجة مرتفعة من كل 1000</p>
+        <p><b>{weekText(r.week)}</b>{per1000(r.high)} نتيجة مرتفعة من كل 1000</p>
         <button type="button" disabled={n === seen.length - 1} onClick={() => setAt(seen[n + 1])}>التالي</button>
       </div>
       <ul className="votes">
@@ -118,25 +147,25 @@ const WHY = {
 
 function Result({ data, example }) {
   const r = data.result, e = r.explain;
-  const first = r.series.findIndex((s) => s.level === "alert");
-  const watched = first >= 0 ? first : r.series.findIndex((s) => s.level === "watch");
-  const [at, setAt] = useState(watched >= 0 ? watched : r.series.findLastIndex((s) => s.level));
+  const [at, setAt] = useState(r.series.findLastIndex((s) => s.level));
   const [table, setTable] = useState(false);
   const tone = { ok: "normal", wait: "watch", bad: "alert" }[e.tone];
   return (
     <>
-      {example && WHY[example.key] && e.alerts > 0 &&
-        <p className="note"><b>هذا إنذار كاذب.</b> {WHY[example.key]} يحدث ذلك في نحو {Math.round(100 * story.three[example.key].three.years_with_a_signal)} من كل 100 عينة كهذه، لذلك نتحقق بعد كل تنبيه.</p>}
+      {example && WHY[example.key] && tone === "alert" &&
+        <p className="note"><b>هذا إنذار كاذب.</b> {WHY[example.key]} يحدث ذلك في نحو {Math.round(100 * story.three[example.key].three.years_with_a_signal)} من كل 100 سنة كهذه، لذلك نتحقق بعد كل تنبيه.</p>}
       <section className={`verdict ${tone}`} role="status">
         <Badge level={tone} />
-        <div><h1>{e.headline}</h1><p>{e.summary}</p></div>
+        <div><h1>{e.headline}</h1><p>{e.summary}</p>{e.past && <p>{e.past}</p>}</div>
         <dl><div><dt>ماذا يعني؟</dt><dd>{e.meaning}</dd></div><div><dt>ماذا نفعل؟</dt><dd>{e.action}</dd></div></dl>
       </section>
       {e.cautions.map((c) => <p className="note" key={c}>{c}</p>)}
       <section>
         <h2>النتائج المرتفعة من كل 1000 فحص</h2>
+        <p className="soft">نعدّ نتيجة الكريات البيضاء مرتفعة إذا زادت على 10 آلاف خلية في الميكرولتر.</p>
         <Curve {...{ result: r, at, setAt }} />
       </section>
+      <Baseline result={r} real={example?.real} />
       <Votes {...{ result: r, at, setAt }} />
       {r.years.length >= 3 && (
         <section>
@@ -178,11 +207,12 @@ function Cleaning({ data, change, busy }) {
       {q.used !== undefined && (
         <ol className="clean">
           <li><b>قرأ</b><strong>{count(q.used)}</strong><span>نتيجة صالحة</span></li>
-          <li><b>استبعد</b><strong>{count(out.reduce((a, [, n]) => a + n, 0))}</strong><span>{out.length ? out.map(([k, n]) => `${k}: ${count(n)}`).join("، ") : "لا توجد صفوف ناقصة"}{few > 0 && `. وترك ${count(few)} أسابيع لأن فحوصها أقل من ${q.min_tests}`}</span></li>
-          <li><b>حوّل الوحدة</b><strong>{count(q.conversions.reduce((a, c) => a + c.rows, 0))}</strong><span>{q.conversions.length ? <>مثال: <LTR>{count(q.conversions[0].from)} → {q.conversions[0].to}</LTR></> : m.kind === "weekly" ? "الملف أعداد جاهزة" : "الوحدة صحيحة أصلًا"}</span></li>
+          <li><b>استبعد</b><strong>{count(out.reduce((a, [, n]) => a + n, 0))}</strong><span>{out.length ? out.map(([k, n]) => `${k}: ${count(n)}`).join("، ") : "لا توجد صفوف ناقصة"}{few > 0 && `. وترك ${weeksCount(few)}: فحوصها أقل من ${q.min_tests}${q.partial_weeks ? "، أو أسبوع غير كامل في أول الملف أو آخره" : ""}`}</span></li>
+          <li><b>وحّد الوحدة</b><strong>{q.conversions.length ? count(q.conversions.reduce((a, c) => a + c.rows, 0)) : "✓"}</strong><span>{q.conversions.length ? <>مثال: <LTR>{count(q.conversions[0].from)} → {q.conversions[0].to}</LTR></> : m.kind === "weekly" ? "لا حاجة: الملف أعداد أسبوعية جاهزة" : "الوحدة صحيحة أصلًا"}</span></li>
           {data.result && <li><b>رسم خط الأساس</b><strong>{per1000(data.result.usual)}</strong><span>من كل 1000، من {data.result.reference_weeks} أسبوعًا</span></li>}
         </ol>
       )}
+      {q.first_day === 0 && <p className="soft">أسابيع هذا الملف من الاثنين إلى الأحد كما وصلتنا. الملف الذي فيه تواريخ الفحوص نجمعه من الأحد إلى السبت.</p>}
       {q.errors.map((e) => <p className="bad" role="alert" key={e}>{e}</p>)}
       <details open={ask}>
         <summary>راجع القراءة أو غيّرها</summary>
@@ -234,7 +264,7 @@ function Format() {
       <p><b>إما كل صف نتيجة واحدة:</b></p>
       {table(["test_date", "wbc", "unit"], [["2025-01-06", "7.2", "10^9/L"], ["2025-01-07", "11400", "cells/uL"]])}
       <p><b>أو كل صف أسبوع كامل:</b> عدد الفحوص، وعدد النتائج فوق 10.</p>
-      {table(["week_start", "n", "n_high"], [["2025-01-06", "1650", "112"], ["2025-01-13", "1702", "121"]])}
+      {table(["week_start", "n", "n_high"], [["2025-01-05", "1650", "112"], ["2025-01-12", "1702", "121"]])}
       <p>نحتاج إلى 200 نتيجة في الأسبوع، و13 أسبوعًا على الأقل. مع أكثر من 3 سنوات تعمل الطرق الثلاث كلها.</p>
     </details>
   );
@@ -277,8 +307,8 @@ export default function Analysis() {
     setData(next);
     run(async () => ({ ...next, ...(await engine.whiteRun(next.dataset_id, { mapping: next.mapping, min_tests: next.min_tests, reference: next.reference })) }));
   };
-  const cards = (real) => (
-    <div className="cards">{(examples || []).filter((x) => x.real === real).map((x) => <button key={x.key} type="button" disabled={busy} aria-pressed={example?.key === x.key} onClick={() => open(x)}>{x.name}</button>)}</div>
+  const cards = (keep, cls = "") => (
+    <div className={`cards ${cls}`}>{(examples || []).filter(keep).map((x) => <button key={x.key} type="button" disabled={busy} aria-pressed={example?.key === x.key} onClick={() => open(x)}>{x.name}</button>)}</div>
   );
 
   return (
@@ -300,7 +330,11 @@ export default function Analysis() {
             </div>
             <div>
               <h2>أو جرّب بيانات جاهزة</h2>
-              {examples ? <><h3>بيانات حقيقية من الإنترنت</h3>{cards(true)}<h3>بيانات مولّدة بالحاسوب للتجربة</h3>{cards(false)}</>
+              {examples ? <>
+                <h3>بيانات حقيقية: مستشفى واحد في ثلاثة أسابيع متتالية</h3>{cards((x) => x.hospital === "1151", "three")}
+                <p className="soft">اخترنا هذه الأسابيع لنعرض النتائج الثلاث، والبرنامج يحسبها من البيانات.</p>
+                <h3>بيانات حقيقية: مستشفى آخر</h3>{cards((x) => x.hospital === "1285")}
+                <h3>بيانات مولّدة بالحاسوب</h3>{cards((x) => !x.real)}</>
                 : !error && <p role="status">{IN_BROWSER ? "يُجهَّز البرنامج… قد يستغرق ذلك دقيقة في أول مرة." : "يُجهَّز البرنامج…"}</p>}
             </div>
           </div>
@@ -309,7 +343,7 @@ export default function Analysis() {
       <div ref={out} className="wrap out">
         {error && <p className="bad" role="alert">{error}</p>}
         {busy && !data && <p role="status">جارٍ التحليل…</p>}
-        {data && example && <p className="about"><b>{example.name}.</b> {example.about}{" "}
+        {data && example && <p className="about"><b>{example.name}.</b> {example.about}{example.chosen && ` ${example.draw === 1 ? example.chosen : "هذه عينة أخرى لم نخترها، ونعرضها كما خرجت."}`}{" "}
           <button type="button" className="link" onClick={save}>نزّل الملف</button>
           {!example.real && <>{" · "}<button type="button" className="link" disabled={busy} onClick={() => open(example, example.draw + 1)}>جرّب عينة أخرى</button></>}</p>}
         {data && <Cleaning {...{ data, change, busy }} />}
