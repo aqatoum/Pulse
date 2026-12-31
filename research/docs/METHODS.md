@@ -259,11 +259,26 @@ autumn 2024 data. What they do not support yet: that the alert reliably comes **
   median (3–30 or 3,000–30,000). Anything else is asked, never guessed. Every conversion is shown.
 - Usual period: the first 21 usable weeks when at least 29 exist, otherwise the first 12. The user can change it. This default
   is a convenience, not part of the protocol: only the user knows which months were quiet.
+- **Weeks run from Sunday to Saturday** for files with dates of results or daily totals (requested by Ahmad Qatoum, 2026-12-31). A file
+  whose dates all fall on one weekday is already weekly and keeps its weeks. The protocol and the real hospital files keep
+  Monday weeks: only weekly totals were stored, so they cannot be regrouped, and the final-test results are unchanged.
+- The first and last week of a file are left out when they hold fewer than half the results of the median week, because the file may
+  start or stop mid-week. This is our choice, not tested in a simulation. It does not apply to files that are already weekly.
+- The headline is the decision for the **last usable week**; earlier alerts are counted in a separate sentence.
 - A week needs 200 results; 100 or 50 can be chosen, with a warning.
 - Repeated results of one person cannot be removed, because files with patient identifiers are refused.
-- Examples: the weekly totals of hospitals 1285 and 1151, and four synthetic files (project seed, first draw shown first, other
-  draws on request). The first "nothing changes" draw contains false alerts and is shown as it came out.
+- Examples: hospital 1151 stopped at three weeks in a row (18 Nov normal, 25 Nov watch, 2 Dec 2024 alert), the whole file of 1285, and
+  four synthetic files (project seed). **The stopping weeks were chosen to show each outcome**, two of them to show a false alert, and
+  the page says so. The levels are calculated from the data; nothing in the data was changed. 1151 was explored before the protocol, so it
+  illustrates the rule and is not evidence. Other draws are shown as they come out.
 - Blank results, unreadable dates and impossible values are left out; the number and the reason are always shown.
+
+- Example with three votes on real data (added 2026-12-31): Klinikum Lippe, Germany (doi 10.5281/zenodo.15674541, CC BY 4.0), weekly totals in
+  `experiments/white_cells/weekly_lippe.csv`, prepared in another project thread. 172 weeks; with the default of 156 usual weeks all 16
+  watched weeks are normal. **With the first 21 weeks as usual level instead, 7 of 151 weeks are alerts and 6 are watch**, so the calm result
+  depends on the long baseline. The three strongest are 52 weeks apart, when tests fall by about 30 %; a yearly holiday is a possible reason, not
+  proven. The source moved its dates by an unknown amount; Saturday and Sunday were inferred from the two quiet days. The site shows week
+  numbers only and compares them with no season or wave. Hospital patients, usual share 24 %: not a community.
 
 ### 15.2 Third vote: Farrington (added 2026-12-31, after the final test)
 
@@ -276,10 +291,11 @@ autumn 2024 data. What they do not support yet: that the alert reliably comes **
   Fixed before the simulation below was run; not changed afterwards.
 - **Check.** Limits equal those of `algo.farrington` (R package surveillance 1.22.1) to five digits on simulated counts with
   constant size, with and without trend (`tests/test_farrington.py`). The offset has its own test, not a comparison with R.
-- **When it votes.** Only with at least 4 usable weeks out of 7 in each of three past years. The real files are shorter than two
+- **When it votes.** Only with at least 4 usable weeks out of 7 in each of three past years. The Chinese files are shorter than two
   years, so there it never votes and **the results of the final test are unchanged**.
 - **Restart.** EWMA and CUSUM start again after any alert (two votes). Farrington has no memory.
 - **Usual level of long files.** A file with more than three years learns from its first 156 weeks, so every season is included.
+  Since 2026-12-31 this needs 4 further weeks to watch instead of 8, so that the short winter example uses the same rule as the others.
 
 False alerts and detection (`scripts/three_methods.py`, synthetic, 1000 four-year samples, 1000 results a week):
 
@@ -291,3 +307,19 @@ False alerts and detection (`scripts/three_methods.py`, synthetic, 1000 four-yea
 A 4 % rise for ten weeks was found in every sample, by the median in week 2, with either rule. So **the third vote brought no clear
 gain in these simulations**, and it adds a few false alerts. Farrington handles winter better, but EWMA and CUSUM together can
 still outvote it. A seasonal usual level for EWMA and CUSUM is the obvious next improvement; it is not done and needs approval.
+
+### 15.3 Would two weeks in a row be better? (exploratory, 2026-12-31; the site does not use it)
+
+Rule tested: alert only in the second of two consecutive usable weeks with two or more votes. The rule and measures were committed
+before the run (`scripts/two_weeks.py`); 2000 new synthetic samples per row, output in `experiments/white_cells/two_weeks.json`.
+
+| | Rule of the site | Two weeks in a row |
+|---|---|---|
+| Years with a false alert, nothing changes | 23 % | 10 % |
+| Years with a false alert, ordinary winter (+4 %) | 76 % | 61 % |
+| Ten-week rise of 4 % found / median week | 100 % / week 2 | 100 % / week 3 |
+| Ten-week rise of 2 % found / median week | 93 % / week 5 | 85 % / week 6 |
+
+On the real files (already seen, so not a test) the first alert would move from 9 to 16 Dec 2024 (hospital 1285), from 2 to 9 Dec
+(1151) and from 25 Nov 2024 to 6 Jan 2025 (1147); the wave started on 9 Dec. No hospital would then be ahead of the wave. The full first
+draw of "nothing changes" would still show a false alert.

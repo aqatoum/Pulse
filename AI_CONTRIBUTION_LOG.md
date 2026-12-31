@@ -170,3 +170,26 @@ are in `false_alarms.json` (synthetic data).
 
 **Results produced in this session:** `experiments/white_cells/three_methods.json` (synthetic, saved as it came out). The third
 method brought no clear gain and slightly more false alerts. The final test on real data is unchanged: early target not met.
+
+---
+
+## 2026-12-31 — False alerts: two-week rule tested, clearer sentence (branch `claude/project-thread-ylrbx6`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code.
+- **Directed by:** Ahmad Qatoum, who asked why "nothing changes" shows an alert. The two-week rule was proposed by the AI.
+- **Student involvement in this session: none.**
+- **AI did:** wrote and ran `scripts/two_weeks.py` once (rule committed first), its tests, METHODS 15.3, and two Arabic sentences in
+  `pages/site/Analysis.jsx`. **Human check still needed:** students approve or rewrite the sentences.
+
+---
+
+## 2026-12-31 — Sunday weeks, three-colour examples, baseline explained (branch `claude/project-thread-ylrbx6`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code.
+- **Directed by:** Ahmad Qatoum: weeks from Sunday to Saturday, examples in green, orange and red from real data if possible, a clear goal,
+  and an explanation of the baseline and its numbers.
+- **Student involvement in this session: none.**
+- **AI did:** week grouping, incomplete-week rule, headline for the last week, choice of the example weeks, baseline section, goal and benefit
+  texts, tests, METHODS 15.1. **Human check still needed:** students approve or rewrite the sentences; the team confirms the
+  incomplete-week rule (half of a typical week) and the chosen example weeks.
+- **Also (same day):** a real German file (Klinikum Lippe) prepared by the AI in another thread was added as an example with week numbers.

@@ -14,6 +14,10 @@ from pulse_engine.io import read_table
 table = lambda key: read_table(wf.example_csv(key), "x.csv")  # noqa: E731
 
 
+def hospital(h):
+    return read_table((wf.REAL / f"weekly_{h}.csv").read_bytes(), "x.csv")[["week_start", "n", "n_high"]]
+
+
 def records(shift_from=99, unit="10^9/L"):
     """60 weeks, 300 single results a week, as text like a real file."""
     rng = np.random.default_rng(5)
@@ -34,7 +38,7 @@ def test_units(raw, unit):
 
 @pytest.mark.parametrize("h,first", [("1285", "2024-12-09"), ("1151", "2024-12-02")])
 def test_real_file_gives_the_result_of_the_final_test(h, first):
-    df = table(f"real_{h}")
+    df = hospital(h)
     m = wf.suggest(df)
     assert (m["kind"], m["n_col"], m["high_col"]) == ("weekly", "n", "n_high")
     r = wf.run(df, m, wf.REAL_REFERENCE)["result"]
@@ -48,7 +52,7 @@ def test_individual_results_same_as_engine_and_unit_free():
     df = records(40, "cells/uL")
     out = wf.run(df, wf.suggest(df))
     assert out["check"]["conversions"][0]["rows"] == len(df)
-    direct = weekly_share(pd.DataFrame({"date": df["test_date"], "wbc": df["wbc"].astype(float) / 1000}))
+    direct = weekly_share(pd.DataFrame({"date": df["test_date"], "wbc": df["wbc"].astype(float) / 1000}), first_day=6)
     a, b = out["check"]["reference"]
     start = str((pd.Timestamp(b) + pd.Timedelta(weeks=1)).date())
     want = [str(t.date()) for t in analyse(direct, (a, b), start)["alerts"]]
@@ -77,7 +81,7 @@ def test_mixed_units_arabic_digits_and_other_tests():
 
 
 def test_percent_file_equals_count_file():
-    d = table("real_1285")
+    d = hospital("1285")
     n, h = d["n"].astype(float), d["n_high"].astype(float)
     want = wf.run(d, wf.suggest(d))["result"]["explain"]
     for scale, name in ((100, "نسبة المرتفع %"), (1, "share_high")):
@@ -116,11 +120,64 @@ def test_api():
 def test_example_texts_are_true():
     from pulse_engine.white_file import _d
     onset = pd.Timestamp(wf.FIRST) + pd.Timedelta(weeks=wf.RISE_WEEKS[0])
-    assert _d(str(onset.date())) in wf.EXAMPLES["rise"]["about"] and wf.RISE == 0.04
-    assert _d("2025-10-13") in wf.EXAMPLES["messy"]["about"]
-    assert pd.Timestamp("2025-01-06") + pd.Timedelta(weeks=40) == pd.Timestamp("2025-10-13")
-    # real files: alert in the first week of the wave (1285), one week before it (1151)
-    assert _d("2024-12-09") in wf.EXAMPLES["real_1285"]["about"]
+    assert "4%" in wf.EXAMPLES["rise"]["about"] and wf.RISE == 0.04
+    assert _d("2025-10-12") in wf.EXAMPLES["messy"]["about"]
+    assert pd.Timestamp("2025-01-05") + pd.Timedelta(weeks=40) == pd.Timestamp("2025-10-12")
+    assert pd.Timestamp(wf.EXAMPLES["rise"]["until"]) == onset + pd.Timedelta(weeks=2)      # "last 3 weeks"
+    r = wf.run(d := table("real_year"), wf.suggest(d), wf.REAL_REFERENCE)["result"]
+    assert _d("2024-12-09") in r["explain"]["past"] and _d("2024-12-09") in wf.EXAMPLES["real_year"]["about"]
+
+
+@pytest.mark.parametrize("key,level", [("real_calm", "normal"), ("real_first", "watch"), ("real_alert", "alert"),
+                                       ("real_year", "normal"), ("real_long", "normal"), ("rise", "alert"), ("stable", "alert"), ("season", "alert"), ("messy", "alert")])
+def test_examples_show_what_their_text_says(key, level):
+    d = table(key)
+    r = wf.run(d, wf.suggest(d), wf.REAL_REFERENCE if wf.EXAMPLES[key].get("hospital") in ("1151", "1285") else None)["result"]
+    last = [s for s in r["series"] if "level" in s][-1]
+    assert last["level"] == level and r["explain"]["headline"] == {"normal": "طبيعي", "watch": "مراقبة", "alert": "تنبيه"}[level]
+    if key in ("real_calm", "real_first", "real_alert", "stable", "season"):
+        assert r["explain"]["past"] == ""          # the first alert of the file, or none before
+
+
+def test_german_file_has_three_votes_and_the_numbers_the_page_states():
+    d = table("real_long")
+    out = wf.run(d, wf.suggest(d))
+    seen = [s for s in out["result"]["series"] if "level" in s]
+    assert len(d) == 172 and out["check"]["first_day"] == 6 and len(seen) == 16
+    assert all(s["level"] == "normal" and s["farrington"] is not None for s in seen)
+    weeks = out["check"]["week_list"]
+    levels = [s["level"] for s in wf.run(d, wf.suggest(d), [weeks[0], weeks[20]])["result"]["series"] if "level" in s]
+    assert [levels.count(k) for k in ("normal", "watch", "alert")] == [138, 6, 7]      # METHODS 15.1
+
+
+def test_stopping_a_file_early_changes_nothing_before_that_week():
+    whole, short = hospital("1151"), table("real_alert")
+    a, b = (wf.run(d, wf.suggest(d), wf.REAL_REFERENCE)["result"]["series"] for d in (whole, short))
+    assert a[:len(b)] == b
+
+
+def test_weeks_run_from_sunday_to_saturday():
+    d = pd.DataFrame({"date": ["2025-01-04", "2025-01-05", "2025-01-11", "2025-01-12"], "wbc": [7, 7, 12, 7]})
+    w = weekly_share(d, 1, first_day=6)               # Saturday | Sunday … Saturday | Sunday
+    assert [str(t.date()) for t in w.index] == ["2024-12-29", "2025-01-05", "2025-01-12"] and list(w["n"]) == [1, 2, 1]
+    q = wf.run(d := records(), wf.suggest(d))["check"]
+    assert q["first_day"] == 6 and all(pd.Timestamp(t).day_name() == "Sunday" for t in q["week_list"])
+    # daily totals are grouped the same way; a file that is already weekly keeps its own weeks
+    daily = pd.DataFrame({"date": pd.date_range("2025-01-05", periods=210).astype(str), "n": "100", "n_high": [str(5 + i % 4) for i in range(210)]})
+    assert wf.run(daily, wf.suggest(daily))["check"]["first_day"] == 6
+    d = hospital("1285")
+    assert wf.run(d, wf.suggest(d))["check"]["first_day"] == 0
+
+
+def test_incomplete_first_and_last_week_are_left_out():
+    d = records()
+    day = pd.to_datetime(d["test_date"]) + pd.to_timedelta(np.arange(len(d)) % 6, unit="D")      # Monday to Saturday
+    d["test_date"] = day.dt.strftime("%Y-%m-%d")
+    whole = wf.run(d, wf.suggest(d), min_tests=50)["check"]
+    assert (whole["usable_weeks"], whole["partial_weeks"]) == (60, 0)
+    cut = d[(day >= day.min() + pd.Timedelta(days=4)) & (day <= day.max() - pd.Timedelta(days=4))]
+    q = wf.run(cut, wf.suggest(cut), min_tests=50)["check"]
+    assert (q["usable_weeks"], q["partial_weeks"], q["weeks"]) == (58, 2, 60)
 
 
 def test_long_file_learns_three_years_and_all_three_vote():
@@ -128,7 +185,7 @@ def test_long_file_learns_three_years_and_all_three_vote():
     r = out["result"]
     assert r["reference_weeks"] == 156 and [y["year"] for y in r["years"]] == [2022, 2023, 2024, 2025]
     seen = [s for s in r["series"] if "level" in s]
-    assert len(seen) == 52 and all(s["over"]["farrington"] is not None for s in seen)
+    assert len(seen) == 29 and all(s["over"]["farrington"] is not None for s in seen)
     for s in seen:
         votes = sum(bool(v) for v in s["over"].values())
         assert s["level"] == ("normal", "watch", "alert")[min(votes, 2)]
@@ -136,7 +193,7 @@ def test_long_file_learns_three_years_and_all_three_vote():
 
 
 def test_short_file_says_farrington_does_not_vote():
-    d = table("real_1285")
+    d = hospital("1285")
     seen = [s for s in wf.run(d, wf.suggest(d), wf.REAL_REFERENCE)["result"]["series"] if "level" in s]
     assert all(s["over"]["farrington"] is None and s["farrington"] is None for s in seen)
 

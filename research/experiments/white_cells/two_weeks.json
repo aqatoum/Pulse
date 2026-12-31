@@ -1,0 +1,58 @@
+{
+ "data": "SYNTHETIC, exploratory",
+ "runs": 2000,
+ "seed": [
+  20261231,
+  2027
+ ],
+ "limits": {
+  "lam": 0.2,
+  "L": 2.4,
+  "k": 0.5,
+  "h": 3.55
+ },
+ "stable": {
+  "now": {
+   "years_with_an_alert": 0.232,
+   "alerts_per_year": 0.27
+  },
+  "two_weeks": {
+   "years_with_an_alert": 0.095,
+   "alerts_per_year": 0.1
+  }
+ },
+ "winter": {
+  "now": {
+   "years_with_an_alert": 0.76,
+   "alerts_per_year": 1.11
+  },
+  "two_weeks": {
+   "years_with_an_alert": 0.614,
+   "alerts_per_year": 0.73
+  }
+ },
+ "rise_4": {
+  "now": {
+   "detected": 1.0,
+   "median_week_of_first_alert": 2.0
+  },
+  "two_weeks": {
+   "detected": 1.0,
+   "median_week_of_first_alert": 3.0
+  },
+  "extra_weeks_mean": 1.03,
+  "extra_weeks_median": 1.0
+ },
+ "rise_2": {
+  "now": {
+   "detected": 0.934,
+   "median_week_of_first_alert": 5.0
+  },
+  "two_weeks": {
+   "detected": 0.845,
+   "median_week_of_first_alert": 6.0
+  },
+  "extra_weeks_mean": 1.37,
+  "extra_weeks_median": 1.0
+ }
+}

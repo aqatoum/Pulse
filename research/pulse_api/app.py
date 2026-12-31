@@ -276,7 +276,7 @@ def white_example(key):
     if request.method == "GET":
         return Response(data, mimetype="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
-    return jsonify(_white_register(data, name, wf.REAL_REFERENCE if key.startswith("real_") else None))
+    return jsonify(_white_register(data, name, wf.REAL_REFERENCE if wf.EXAMPLES[key].get("hospital") in ("1151", "1285") else None))
 
 
 @app.post("/engine/white/files/<ds_id>")

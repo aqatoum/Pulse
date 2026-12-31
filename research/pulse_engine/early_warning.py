@@ -21,13 +21,22 @@ LIMITS = {"lam": 0.2, "L": 2.40, "k": 0.5, "h": 3.55}
 LEVELS = ("normal", "watch", "alert")
 
 
-def weekly_share(records: pd.DataFrame, min_tests: int = MIN_TESTS) -> pd.DataFrame:
-    """records: columns date, wbc. Returns Monday weeks with n, n_high, pct_high (NaN if too few)."""
+FREQ = ("W-MON", "W-TUE", "W-WED", "W-THU", "W-FRI", "W-SAT", "W-SUN")
+
+
+def week_start(dates: pd.Series, first_day: int) -> pd.Series:
+    """The first day of each date's week. first_day: 0 = Monday (the protocol), 6 = Sunday (the site)."""
+    d = dates.dt.normalize()
+    return d - pd.to_timedelta((d.dt.weekday - first_day) % 7, unit="D")
+
+
+def weekly_share(records: pd.DataFrame, min_tests: int = MIN_TESTS, first_day: int = 0) -> pd.DataFrame:
+    """records: columns date, wbc. Returns weeks with n, n_high, pct_high (NaN if too few)."""
     r = records.assign(date=pd.to_datetime(records["date"]), wbc=pd.to_numeric(records["wbc"], errors="coerce"))
     r = r[(r["wbc"] > VALID[0]) & (r["wbc"] < VALID[1])]
-    week = r["date"].dt.normalize() - pd.to_timedelta(r["date"].dt.weekday, unit="D")
+    week = week_start(r["date"], first_day)
     g = (r["wbc"] > HIGH).groupby(week).agg(["size", "sum"])
-    g = g.reindex(pd.date_range(g.index.min(), g.index.max(), freq="W-MON"), fill_value=0)
+    g = g.reindex(pd.date_range(g.index.min(), g.index.max(), freq=FREQ[first_day]), fill_value=0)
     g.columns = ["n", "n_high"]
     g.index.name = "week_start"
     g["pct_high"] = np.where(g["n"] >= min_tests, 100 * g["n_high"] / g["n"].clip(lower=1), np.nan)
