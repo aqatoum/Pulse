@@ -7,7 +7,7 @@ does not diagnose any person and does not recommend treatment. It looks for
 unusual changes in **group averages** over time.
 
 Team: Osama Qatoum (أسامة قطوم), Zaid Jbour (زيد جبور), Ali Saeed (علي سعيد),
-supervised by an educational supervisor. Software was written with AI assistance;
+supervised by Ahmad Qatoum (أحمد قطوم). Software was written with AI assistance;
 see [`AI_CONTRIBUTION_LOG.md`](../../AI_CONTRIBUTION_LOG.md).
 
 This file describes what the code does **now** (engine 0.1.0, PULSE X). Items
@@ -31,10 +31,15 @@ three methods have the same false-alarm rate**?
 
 ## 2. Units
 
-- Supported units: **g/dL** and **g/L** only. 1 g/dL = 10 g/L. Other units (for example mmol/L) are rejected and the rows are excluded with the reason recorded.
+- Supported units: **g/dL**, **g/L** and **mmol/L**. 1 g/dL = 10 g/L. Other units are rejected and the rows are excluded with the reason recorded.
+- **mmol/L has two forms** that differ fourfold: Hb(Fe), single chains, 16 114.5 g/mol, so 1 mmol/L = 1.61145 g/dL; and Hb4, whole molecules, 64 458 g/mol, so 1 mmol/L = 6.4458 g/dL (molar masses: BIPM report CCQM-P201; monomer factor also at unitslab.com/node/7; the confusion is described by Lodemann et al. 2010, *Ann Hematol* 89:209). The form is proposed only when the group median fits one of them (4–12.5 or 1.2–3.5); otherwise the user must choose, and until then those rows are excluded.
+- **Unclear units are asked, not guessed.** Order: unit column, then the column title ("Hb (g/L)"), then the median size when only one unit is possible for a group average (50–250 → g/L, 11.5–20 → g/dL, 1.2–3.5 → mmol/L Hb4). Between 5 and 11.5 both g/dL and mmol/L (Fe) are possible, so the user must choose. The limits are **provisional**.
+- Every conversion is shown before the analysis: number of rows, factor, and a real example from the file. The numbers in the file are never changed in any other way.
+- Dates: ISO dates, ISO weeks, Excel day numbers, and day/month/year or month/day/year. If the order cannot be seen in the file, day first is proposed and the user is told to check it. Arabic digits and decimal marks are read.
+- Files with identifying columns (name, patient number, national number, phone, email) are refused.
 - Internally every value is converted to g/L (`value_g_l`) and also to the chosen display unit (g/dL by default). WHO cutoffs are stored in g/L as published.
 - A unit/size mismatch check catches obvious mix-ups: a "g/L" value below 30 looks like g/dL, and a "g/dL" value above 30 looks like g/L. Those rows are **excluded and reported**, never silently "fixed" (adult Hb is about 120–170 g/L = 12–17 g/dL).
-- If the file has no unit column, the user must state the unit; otherwise the analysis is blocked.
+- If the unit is still unknown, the analysis is blocked.
 
 ## 3. Age groups and WHO reference cutoffs (descriptive only)
 
@@ -172,3 +177,51 @@ who.int, doi.org, cdc.gov or mendeley.com directly, so the team should click eac
 7. In "all ages" analyses of the sample file, the known change affects only the 5–11 group, so it is diluted; the label marks the change period for every row.
 8. The API server is local, single-user, in-memory and without authentication: do not put it on a public server. The public link (`docs/ONE_LINK_AR.md`) has no server; the same engine runs inside each visitor's browser and files stay on the device. Neither version is for real patient data.
 9. Arabic wording should be reviewed by a language reviewer and a science teacher; the team must be able to explain every statement.
+
+## 14. Test scenarios and automatic explanation (added 2026-12-31)
+
+**Standards followed.** There is no single world standard for this kind of tool. The test design copies
+what published evaluations in the same field have in common:
+
+| Practice | Source | In PULSE X |
+|---|---|---|
+| Separate a reference period from the monitored period | Woodall 2006 (Phase I / Phase II) | weeks 1–52, then 53–104 |
+| Tune on one part of the data, verify on another | Loh et al. 2020 (IFCC) | limits come from the reference weeks only |
+| Add an artificial change of known size, in both directions, for a sustained time | Loh et al. 2020 | drop, rise |
+| Run on data with no change and count false alarms | Loh et al. 2020; Jackson et al. 2007 | stable, low from the start |
+| Changes of different sizes, lengths and shapes | Jackson et al. 2007 | small, large, temporary, one week |
+| Seasonality in the background | Bédubourg & Le Strat 2017 | seasonal |
+| Abrupt and gradual errors | Zhaxi et al. 2026 | step and gradual |
+| Report detection, timeliness and false alarms | all of the above | same three measures |
+
+The sizes, the 104-week length and the missing-weeks scenario are our own choices.
+
+**Data** (`pulse_engine/scenarios.py`): individual Hb of an imaginary laboratory, ages 5–11, mean 12.8 g/dL,
+person SD 1.1, ~60 tests a week, between-week SD 0.05 (illustrative values). The usual SD of a weekly
+mean is 0.15 g/dL. Changes start in week 65: small 1 SD, large and rise 2 SD, gradual to 2 SD in 26 weeks,
+temporary 2 SD for 8 weeks, one week 4 SD, seasonal ±1 SD over 52 weeks. The same sample number uses the same
+random results in every scenario. The first sample shown is the project seed 20261220; it was not chosen for
+its result, and it contains false alarms.
+
+**Repetition** (`scripts/run_scenarios.py`, 500 new samples per scenario, analysed as in the app;
+`experiments/scenarios/results.json`):
+
+- Sustained changes were detected in 99.6–100 % of samples by every method (missing weeks: 99.6–99.8 %). Mean delay: large drop 1.8–1.9 weeks, small drop 5.9–6.2, small drop with missing weeks about 7.5, gradual about 11.4–11.5.
+- One odd week (4 SD) was caught in that week in 52 % (EWMA), 63 % (CUSUM), 59 % (hybrid) of samples. These methods are built for lasting changes.
+- **False alarms are more frequent than the target suggests.** In stable data 53–54 % of samples had at least one false alarm in 52 weeks; with an ARL₀ of exactly 104 about 39 % would be expected. The limits treat μ₀ and σ₀ as known although they are estimated from 52 weeks, a known effect (Jones et al. 2001; Jones-Farmer et al. 2004).
+- **Seasonal data break the constant baseline**: 96–97 % of samples had a false alarm in a year. PULSE X warns when the reference weeks are autocorrelated but does not model seasons.
+- The three methods were close in every scenario. No superiority of the hybrid is claimed, and no test between methods was made here.
+
+**Explanation** (`pulse_engine/interpret.py`): rules sort the hybrid signals into none, isolated, new,
+persistent, ended or mixed, then fill fixed Arabic sentences with the numbers of the analysis. No AI runs in the app.
+The rules are **provisional** and were written before the repetition was run. Measured quality: stable data were called
+"persistent change" in 5 % of samples; a real small drop was called "temporary, back to usual" in 29 %, which is wrong,
+because the last 8 weeks alone cannot always separate a small shift from the usual level.
+
+Sources: Jackson ML et al. 2007, *BMC Med Inform Decis Mak* 7:6, <https://pmc.ncbi.nlm.nih.gov/articles/PMC1821319/> ·
+Bédubourg G, Le Strat Y 2017, *PLoS ONE* 12(7):e0181227, <https://pmc.ncbi.nlm.nih.gov/articles/PMC5513450/> ·
+Loh TP et al. 2020 (IFCC), *Clin Chem Lab Med* 58(8):1205–1213, <https://doi.org/10.1515/cclm-2019-1024> ·
+Woodall WH 2006, *J Qual Technol* 38(2):89–104 ·
+Zhaxi B et al. 2026, <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12839619/> ·
+Jones LA et al. 2001, *Technometrics* 43(2):156–167 (abstract read) ·
+Jones-Farmer LA et al. 2004, *J Qual Technol* 36:95–108 (abstract read).

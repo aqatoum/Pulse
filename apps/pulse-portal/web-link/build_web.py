@@ -82,7 +82,8 @@ def pyodide_files() -> Path:
 def engine_zip(target: Path) -> None:
     research = REPO / "research"
     files = [*research.glob("pulse_engine/*.py"), *research.glob("pulse_api/*.py"),
-             *research.glob("samples/*"), *research.glob("experiments/main/*")]
+             *research.glob("samples/*"), *research.glob("experiments/main/*"),
+             research / "experiments" / "scenarios" / "results.json"]
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(files):
             # Fixed date: the same engine always gives the same file and runtime folder name.

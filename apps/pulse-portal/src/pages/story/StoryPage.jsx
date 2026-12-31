@@ -2,38 +2,17 @@
 // seven screens, one idea and one drawing each. Nothing is calculated here.
 // Every number comes from story_data.json, made by research/scripts/make_story.py.
 import React, { useEffect, useRef, useState } from "react";
-import { TEAM } from "../workspace/text.js";
+import { SUPERVISOR, TEAM } from "../workspace/text.js";
+import { C, Draw, T } from "./draw.jsx";
 import data from "./story_data.json";
 import "./story.css";
 
 const { demo, results } = data;
-const C = { ink: "#0f172a", soft: "#64748b", usual: "#0f766e", band: "#d5ebe7", stop: "#dc2626",
-  ewma: "#257de0", cusum: "#f47230", hybrid: "#6a4ce2", dot: "#94a3b8" };
 const LAST = demo.first_signal_week.hybrid;   // drawings stop at the first signal
 const ZOOM = demo.weeks.filter((w) => w.week > LAST - 13 && w.week <= LAST);
 const one = (v) => v.toFixed(1);
 
 /* ---------------------------------------------------------------- drawing */
-
-// Draws at the real pixel width, so labels stay readable on a phone.
-function Draw({ height, label, children }) {
-  const ref = useRef(null);
-  const [w, setW] = useState(0);
-  useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
-    ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, []);
-  return (
-    <div className="stDraw" ref={ref} style={{ minHeight: height }}>
-      {w > 0 && <svg width={w} height={height} role="img" aria-label={label} direction="ltr">{children(w)}</svg>}
-    </div>
-  );
-}
-
-const T = ({ x, y, children, color = C.ink, size = 16, bold, anchor = "middle" }) => (
-  <text x={x} y={y} textAnchor={anchor} style={{ fill: color, fontSize: size, fontWeight: bold ? 700 : 400 }}>{children}</text>
-);
 
 function Bell({ x, y }) {
   return (
@@ -312,7 +291,7 @@ const SCREENS = [
         هو متوسط المجتمع، وينبّهنا إذا ابتعد هذا الرقم عن المعتاد.
       </p>
       <IdeaPicture />
-      <p className="stTeam">فريق المشروع: {TEAM.join("، ")}، بإشراف مشرف تربوي.
+      <p className="stTeam">فريق المشروع: {TEAM.join("، ")}. المشرف: {SUPERVISOR}.
         <br />استُخدمت أدوات الذكاء الاصطناعي في بناء البرمجيات وكتابة نصوص العرض، والاستخدام موثّق في سجل المشروع.</p>
     </>
   ) },
@@ -361,7 +340,7 @@ const SCREENS = [
   ) },
 ];
 
-export default function StoryPage({ onLab }) {
+export default function StoryPage({ onTry }) {
   const [i, setI] = useState(() => Math.max(0, SCREENS.findIndex((s) => `#${s.key}` === window.location.hash)));
   const box = useRef(null);
   const s = SCREENS[i];
@@ -377,7 +356,7 @@ export default function StoryPage({ onLab }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.target.closest?.("input, button.stLab")) return;
+      if (e.target.closest?.("input, button.stTry")) return;
       if (e.key === "ArrowLeft") go(i + 1);   // the interface reads right to left
       if (e.key === "ArrowRight") go(i - 1);
     };
@@ -405,7 +384,7 @@ export default function StoryPage({ onLab }) {
           ? <button type="button" onClick={() => go(i + 1)}>التالي</button>
           : <button type="button" onClick={() => go(0)}>من البداية</button>}
       </div>
-      {onLab && <button type="button" className="stLab" onClick={onLab}>للمختصين: التحليل الكامل ورفع البيانات</button>}
+      {onTry && <button type="button" className="stTry" onClick={onTry}>جرّب بنفسك: ارفع فحوصات وشاهد المنحنى</button>}
     </div>
   );
 }

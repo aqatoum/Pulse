@@ -4,6 +4,7 @@ import { IN_BROWSER } from "./browserEngine.js";
 // Engine messages arrive in English; arMessage() translates the known ones.
 
 export const TEAM = ["أسامة قطوم", "زيد جبور", "علي سعيد"];
+export const SUPERVISOR = "أحمد قطوم";
 
 export const PAGES = [
   { key: "overview", label: "نظرة عامة" },
@@ -71,7 +72,9 @@ export const whoReasonAr = (r) => WHO_REASON_AR[r] || r;
 const PATTERNS = [
   [/Column for '(.+?)' is not mapped/, (m) => `لم يُحدَّد عمود «${ROLE_AR[m[1]] || m[1]}».`],
   [/Mapped column '(.+?)' \((.+?)\) not found/, (m) => `العمود «${m[1]}» (${ROLE_AR[m[2]] || m[2]}) غير موجود في الملف.`],
-  [/Choose the Hb unit/, () => "اختر وحدة Hb (g/dL أو g/L)، لأن الملف لا يحتوي عمود وحدة."],
+  [/Choose the Hb unit/, () => "اختر وحدة القياس، لأن الملف لا يذكرها بوضوح."],
+  [/Choose the mmol\/L form/, () => "حدّد نوع وحدة mmol/L، لأن لها نوعين يختلفان أربعة أضعاف."],
+  [/Identifying columns are not allowed: (.+)/, (m) => `الملف يحتوي أعمدة قد تكشف هوية الأشخاص: ${m[1]}. احذف هذه الأعمدة من الملف ثم ارفعه مرة أخرى.`],
   [/No usable rows after validation/, () => "لم يبقَ أي صف صالح بعد الفحص."],
   [/(\d+) aggregated rows repeat a date/, (m) => `${m[1]} صفًا مجمّعًا يكرر تاريخًا موجودًا. صحّح الملف أو غيّر طريقة التعامل مع التكرار.`],
   [/Aggregated input: age classification is not possible/, () => "البيانات مجمّعة: لا يمكن تصنيف الأعمار، وتُحلَّل السلسلة كما هي."],

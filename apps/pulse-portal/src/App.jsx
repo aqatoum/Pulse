@@ -11,6 +11,11 @@ import { saveOffline } from "./pages/workspace/browserEngine.js";
 
 // The detailed analysis pages and the Python engine load only when someone opens them.
 const WorkspacePage = lazy(() => import("./pages/workspace/WorkspacePage.jsx"));
+const TryPage = lazy(() => import("./pages/try/TryPage.jsx"));
+
+const STORY_ONLY = Boolean(import.meta.env.VITE_STORY_ONLY);
+const VIEWS = [["story", "الشرح"], ["try", "جرّب الفحوصات"], ["lab", "للمختصين"]];
+const viewNow = () => ({ "#try": "try", "#lab": "lab" }[window.location.hash] || "story");
 
 // PULSE X (JISETF 2027): the whole interface is Arabic only, with no language switch
 // (team decision, 2026-12-20). The legacy dashboard and methodology pages
@@ -19,12 +24,13 @@ const WorkspacePage = lazy(() => import("./pages/workspace/WorkspacePage.jsx"));
 // Hb-only PULSE X scope.
 //
 // The app opens on seven simple screens for students and non-specialist judges
-// (pages/story). The detailed pages (pages/workspace) are at #lab.
+// (pages/story). #try is the simple "upload tests and see the curve" page (pages/try).
+// The detailed pages (pages/workspace) are at #lab.
 export default function App() {
-  const [lab, setLab] = useState(window.location.hash === "#lab");
+  const [view, setView] = useState(viewNow);
 
   useEffect(() => {
-    const onHash = () => setLab(window.location.hash === "#lab");
+    const onHash = () => { setView(viewNow()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", onHash);
     const t = setTimeout(saveOffline, 4000);
     return () => { window.removeEventListener("hashchange", onHash); clearTimeout(t); };
@@ -45,19 +51,27 @@ export default function App() {
             <div className="pxBrandSub">إنذار مبكر إحصائي لمتوسطات الهيموغلوبين في المجتمع</div>
           </div>
         </div>
-        {lab
-          ? <a className="pxTopBadge" href="#idea">العودة إلى العرض المبسّط</a>
-          : <span className="pxTopBadge">JISETF 2027 · نموذج بحثي تعليمي</span>}
+        {STORY_ONLY
+          ? <span className="pxTopBadge">JISETF 2027 · نموذج بحثي تعليمي</span>
+          : (
+            <nav className="pxViews" aria-label="أقسام الموقع">
+              {VIEWS.map(([key, name]) => (
+                <a key={key} href={key === "story" ? "#idea" : `#${key}`} aria-current={view === key ? "page" : undefined}>{name}</a>
+              ))}
+            </nav>
+          )}
       </header>
 
       <main className="pxMain">
-        {lab
-          ? <Suspense fallback={<p>جارٍ فتح التحليل الكامل…</p>}><WorkspacePage /></Suspense>
-          : <StoryPage onLab={import.meta.env.VITE_STORY_ONLY ? null : () => { window.location.hash = "lab"; }} />}
+        <Suspense fallback={<p>جارٍ فتح الصفحة…</p>}>
+          {view === "lab" && <WorkspacePage />}
+          {view === "try" && <TryPage />}
+          {view === "story" && <StoryPage onTry={STORY_ONLY ? null : () => { window.location.hash = "try"; }} />}
+        </Suspense>
       </main>
 
       <footer className="pxFoot">
-        <span>PULSE X © {new Date().getFullYear()}</span>
+        <span>PULSE X © {new Date().getFullYear()} · JISETF 2027 · نموذج بحثي تعليمي</span>
         <span>•</span>
         <span>يرصد متوسطات المجموعات فقط، ولا يشخّص الأفراد ولا يوصي بعلاج</span>
       </footer>

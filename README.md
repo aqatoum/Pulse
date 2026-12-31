@@ -5,7 +5,7 @@ existing laboratory results — a student research prototype for **JISETF 2027**
 PULSE X never diagnoses individuals or recommends treatment.
 
 Team: Osama Qatoum (أسامة قطوم), Zaid Jbour (زيد جبور), Ali Saeed (علي سعيد),
-supervised by an educational supervisor. AI assistance is disclosed in
+supervised by Ahmad Qatoum (أحمد قطوم). AI assistance is disclosed in
 [`AI_CONTRIBUTION_LOG.md`](AI_CONTRIBUTION_LOG.md).
 
 - **One public link, nothing to install (Arabic guide):** [`docs/ONE_LINK_AR.md`](docs/ONE_LINK_AR.md)

@@ -52,6 +52,8 @@ export const engine = {
   health: () => call("/health"),
   defaults: () => call("/defaults"),
   samples: () => call("/samples"),
+  scenarios: () => call("/scenarios"),
+  loadScenario: (key, draw) => call(`/scenarios/${key}?draw=${draw}`, { method: "POST" }),
   reference: () => call("/reference"),
   experiments: () => call("/experiments"),
   loadSample: (name) => call(`/samples/${encodeURIComponent(name)}`, { method: "POST" }),
@@ -64,11 +66,12 @@ export const engine = {
     call(`/datasets/${datasetId}/validate`, json({ mapping, config })),
   analyse: (datasetId, mapping, config) =>
     call("/analyses", json({ dataset_id: datasetId, mapping, config })),
+  exportFile: (analysisId, fmt) => engine.file(`/analyses/${analysisId}/export/${fmt}`),
   // One-link version: there is no server address to link to, so make the file here.
-  exportFile: async (analysisId, fmt) => {
-    const res = await browserFetch(`/analyses/${analysisId}/export/${fmt}`);
+  file: async (path) => {
+    const res = await (IN_BROWSER ? browserFetch(path) : fetch(`${ENGINE_BASE}${path}`));
     if (!res.ok) throw new Error((await res.json()).error);
-    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition"))?.[1] || `pulse.${fmt}`;
+    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition"))?.[1] || "pulse";
     return { url: URL.createObjectURL(await res.blob()), name };
   },
   exportUrl: (analysisId, fmt, inline = false) =>

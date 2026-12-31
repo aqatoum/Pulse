@@ -13,13 +13,14 @@ import pandas as pd
 
 TEAM_AR = ["أسامة قطوم", "زيد جبور", "علي سعيد"]
 TEAM_EN = ["Osama Qatoum", "Zaid Jbour", "Ali Saeed"]
+SUPERVISOR_AR = "أحمد قطوم"
 
 SERIES_COLUMNS = [
     "period", "period_start", "phase", "value", "original_value", "raw_value", "n", "within_sd",
     "missing", "low_n", "has_outlier", "truth", "z", "baseline_mean", "usual_low", "usual_high",
     "ewma", "ewma_ucl", "ewma_lcl", "ewma_z", "ewma_limit_z", "ewma_alarm", "cusum_plus",
     "cusum_minus", "cusum_h", "cusum_alarm", "hybrid_ewma_ratio", "hybrid_cusum_ratio",
-    "hybrid_alarm", "hybrid_source",
+    "hybrid_alarm", "hybrid_source", "hybrid_direction",
 ]
 METRIC_COLUMNS = [
     "detector", "n_observed", "n_alarms", "first_alarm_period", "alarm_share", "onset_period",
@@ -238,6 +239,13 @@ def to_html(result: dict) -> bytes:
                            ["CUSUM", f"h = {cal['cusum']['h']:.3f}", f"{cal['cusum']['arl']:.1f}"],
                            ["الهجينة", f"L = {cal['hybrid_or']['L']:.3f}، h = {cal['hybrid_or']['h']:.3f}",
                             f"{cal['hybrid_or']['arl']:.1f}"]]))
+    it = r.get("interpretation")
+    interp_html = ""
+    if it:
+        interp_html = (f"<h2>الخلاصة والتفسير</h2><p><b>{e(it['headline'])}</b><br>{e(it['summary'])}</p><ul>"
+                       + "".join(f"<li><b>{e(p['title'])}:</b> {e(p['text'])}</li>" for p in it["points"])
+                       + "</ul><p><b>قبل الاعتماد على هذه النتيجة</b></p><ul>"
+                       + "".join(f"<li>{e(x)}</li>" for x in it["cautions"]) + "</ul>")
     st = base.get("stability") or {}
     src = r.get("source") or {}
     truth_note = ""
@@ -264,12 +272,13 @@ th,td{{border:1px solid #e2e8f0;padding:5px 8px;text-align:right;vertical-align:
 </style></head><body>
 <h1>PULSE X — تقرير تحليل الهيموغلوبين</h1>
 <div class="sub">نموذج بحثي وتعليمي · المعرض الأردني الدولي للعلوم والهندسة والتكنولوجيا JISETF 2027</div>
-<div class="box">الفريق: {"، ".join(TEAM_AR)} · بإشراف مشرف تربوي<br>
+<div class="box">الفريق: {"، ".join(TEAM_AR)} · المشرف: {SUPERVISOR_AR}<br>
 الملف: {e(src.get('filename', '—'))} · بصمة الملف (SHA-256): <code>{e(str(src.get('sha256', '—'))[:16])}…</code><br>
 الفئة المحللة: <b>{e(r['group']['label_ar'])}</b> · الوحدة: {e(unit)} ·
 الفترة: {'أسبوعية' if r['config']['period'] == 'W' else 'شهرية'} · تاريخ الإنشاء: {e(r['created_at'])} · إصدار المحرك {e(r['engine_version'])}</div>
 <div class="warn"><b>تنبيه مهم</b><ul>{''.join(f'<li>{e(x)}</li>' for x in r['disclaimers']['ar'])}</ul></div>
 
+{interp_html}
 <h2>1. جودة البيانات</h2>
 <p>عدد الصفوف: {q['n_rows']} · الصالحة: {q['n_usable_rows']} · المستبعدة: {q['n_excluded_rows']}</p>
 {table(['الفحص', 'العدد', 'الحالة', 'أمثلة صفوف', 'ملاحظة'], quality_rows)}

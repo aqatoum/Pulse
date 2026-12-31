@@ -95,3 +95,24 @@ method or default changed, and there are no new scientific results.
 **Results produced in this session:** no new experiment. One synthetic demo series (project
 seed 20261220, first and only seed used) was analysed with default settings; the comparison
 numbers are copied from `research/experiments/main`. No engine code or method changed.
+
+---
+
+## 2026-12-31 — Upload page, test scenarios, explanation, units (branch `claude/project-thread-omh5ie`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code.
+- **Directed by:** Ahmad Qatoum (project owner and supervisor), who asked for his name as supervisor, a place to upload tests and see their curves, a scientific explanation, trials of stable, low and other cases as in comparable studies, automatic unit conversion, and results shown without adjustment.
+- **Student involvement in this session: none.**
+
+| Item | What the AI did | Provenance now | Human check still needed |
+|---|---|---|---|
+| `pages/try/*`, `App.jsx` | Built the "try it" page and wrote its Arabic text | AI | Language reviewer, science teacher; students approve every sentence |
+| `pulse_engine/interpret.py` | Wrote the rules and sentences of the automatic explanation | AI | **Team decision**: rules and limits are provisional |
+| `pulse_engine/scenarios.py`, `scripts/run_scenarios.py` | Designed ten synthetic scenarios from published study designs and repeated each 500 times | AI | Team should be able to explain each scenario; click each source |
+| `hb.py`, `io.py`, `validation.py` | Added mmol/L, unit questions, day/month order, Excel dates, Arabic digits, refusal of identifying columns | AI | Check the two mmol/L factors by hand |
+| `calibration.py` | Faster search for the first crossing; same results as before | AI | – |
+| `tests/test_scenarios.py` | New tests | AI | – |
+
+**Results produced in this session:** `research/experiments/scenarios/results.json`, one run, saved as it came out.
+It shows two weaknesses: more false alarms than the target (about 54 % of stable samples in a year) and false alarms
+in seasonal data (about 97 %). EWMA, CUSUM, hybrid rules and their settings were not changed.

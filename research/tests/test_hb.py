@@ -10,10 +10,13 @@ def test_unit_conversion():
     assert convert([13.5], "g/dL", "g/L")[0] == pytest.approx(135)
     assert convert([120], "g/L", "g/dL")[0] == pytest.approx(12.0)
     assert convert([12.0], "g/dL", "g/dL")[0] == 12.0
+    # unitslab.com/node/7: g/dL = mmol/L x 1.6115 for the monomer; the tetramer is 4 times that
+    assert convert([8.0], "mmol/L (Fe)", "g/dL")[0] == pytest.approx(8 * 1.6115, abs=0.001)
+    assert convert([2.0], "mmol/L (Hb4)", "g/dL")[0] == pytest.approx(2 * 6.4458, abs=0.001)
 
 
 @pytest.mark.parametrize("raw,expected", [("g/dL", "g/dL"), (" G/DL ", "g/dL"), ("g/100mL", "g/dL"),
-                                          ("g/L", "g/L"), ("gl", "g/L"), ("mmol/L", None),
+                                          ("g/L", "g/L"), ("gl", "g/L"), ("mmol/L", "mmol/L"), ("mmol/L (Fe)", "mmol/L (Fe)"), ("mg/dL", None),
                                           (None, None), (float("nan"), None)])
 def test_normalise_unit(raw, expected):
     assert normalise_unit(raw) == expected

@@ -23,6 +23,7 @@ from .descriptive import describe_series
 from .detectors import cusum, ewma, hybrid_or_rule, standardize
 from .hb import GROUP_LABELS, GROUP_ORDER, WHO_SOURCE, reference_summary
 from .injection import inject_step
+from .interpret import interpret
 from .metrics import evaluate
 from .validation import validate
 
@@ -252,6 +253,7 @@ def run_analysis(raw: pd.DataFrame, mapping: dict, user_config: dict | None = No
     if h_res is not None:
         h_er, h_cr = full(h_res["ewma_ratio"]), full(h_res["cusum_ratio"])
         h_al, h_src = full(h_res["alarm"], False), full(h_res["source"], "")
+        h_dir = full(h_res["direction"], 0)
     phase = np.where(calib, "calibration", np.where(monitor, "monitoring", "excluded"))
     rows = []
     for t in range(T):
@@ -273,6 +275,7 @@ def run_analysis(raw: pd.DataFrame, mapping: dict, user_config: dict | None = No
             "hybrid_cusum_ratio": h_cr[t] if h_res is not None else None,
             "hybrid_alarm": bool(h_al[t]) if h_res is not None else False,
             "hybrid_source": (h_src[t] or None) if h_res is not None else None,
+            "hybrid_direction": int(h_dir[t]) if h_res is not None else 0,
         })
 
     comparison = [{"detector": key, "label_en": d["label_en"], "label_ar": d["label_ar"],
@@ -292,4 +295,6 @@ def run_analysis(raw: pd.DataFrame, mapping: dict, user_config: dict | None = No
         "truth_source": truth_source, "detectors": detectors, "comparison": comparison,
         "series": rows, "warnings": warnings, "disclaimers": DISCLAIMERS,
     }
-    return _clean(result)
+    result = _clean(result)
+    result["interpretation"] = interpret(result) if h_res is not None else None
+    return result

@@ -12,6 +12,8 @@ Modules (each independently testable):
     detectors    EWMA, CUSUM, experimental Hybrid OR
     metrics      evaluation metrics against a known ground truth
     descriptive  descriptive statistics
+    interpret    plain Arabic explanation of a finished analysis
+    scenarios    ten labelled synthetic test scenarios
     pipeline     end-to-end analysis
     export       CSV / JSON / Excel / HTML report
     synthetic    labelled synthetic Hb example data

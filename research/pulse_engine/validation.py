@@ -11,7 +11,9 @@ Mapping keys:
     date_col         date or ISO week (2025-W03)
     value_col        hemoglobin value (individual result, or period mean)
     unit_col         optional column holding the unit of each row (g/dL or g/L)
-    declared_unit    unit for every row when there is no unit column ("g/dL" / "g/L")
+    declared_unit    unit for every row when there is no unit column ("g/dL", "g/L",
+                     "mmol/L (Fe)", "mmol/L (Hb4)", or "mmol/L" together with mmol_form)
+    mmol_form        what a plain "mmol/L" means: "fe" or "hb4". Without it those rows are excluded
     test_col         optional test-name column; only Hb rows are kept
     age_col          optional age column (records); age_unit "years" or "months"
     sex_col          optional sex column (M/F, male/female, ذكر/أنثى)
@@ -28,7 +30,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from .hb import (UNIT_FACTORS_TO_G_L, classify_age, magnitude_mismatch, normalise_pregnancy,
+from .hb import (MMOL_FE, MMOL_HB4, SUPPORTED_UNITS, UNIT_FACTORS_TO_G_L, classify_age, latin, magnitude_mismatch, normalise_pregnancy,
                  normalise_sex, normalise_unit)
 
 _ISO_WEEK = re.compile(r"^\s*(\d{4})-?W(\d{1,2})(?:-?(\d))?\s*$", re.IGNORECASE)
@@ -44,7 +46,8 @@ def _row_numbers(mask) -> list[int]:
 
 def parse_dates(raw: pd.Series, date_format: str | None = None,
                 dayfirst: bool = False) -> pd.Series:
-    """Parse dates and ISO week labels. Unparseable values become NaT."""
+    """Parse dates, ISO week labels and Excel day numbers. Unparseable values become NaT."""
+    raw = raw.map(latin)
     out = pd.Series(pd.NaT, index=raw.index, dtype="datetime64[ns]")
     present = raw.notna()
     if not present.any():
@@ -60,7 +63,12 @@ def parse_dates(raw: pd.Series, date_format: str | None = None,
             except ValueError:
                 return pd.NaT
         out.loc[week[week].index] = as_text[week].map(_week).astype("datetime64[ns]")
-    rest_idx = week[~week].index
+    # Excel saves dates in CSV as day numbers when the cell format is "General": 45292 = 2024-01-01
+    serial = ~week & as_text.str.match(r"^[34]\d{4}(\.\d+)?$|^5[0-4]\d{3}(\.\d+)?$")
+    if serial.any():
+        out.loc[serial[serial].index] = (pd.Timestamp("1899-12-30") + pd.to_timedelta(
+            as_text[serial].astype(float).astype(int), unit="D")).astype("datetime64[ns]")
+    rest_idx = week[~week & ~serial].index
     if len(rest_idx):
         vals = raw.loc[rest_idx]
         if date_format:
@@ -84,7 +92,7 @@ def parse_dates(raw: pd.Series, date_format: str | None = None,
 def _numeric(raw: pd.Series) -> pd.Series:
     if not pd.api.types.is_numeric_dtype(raw):
         # accept a single decimal comma ("13,1" -> 13.1); anything else stays as is
-        raw = raw.astype(object).map(lambda v: v.strip().replace(",", ".") if isinstance(v, str)
+        raw = raw.astype(object).map(latin).map(lambda v: v.strip().replace(",", ".") if isinstance(v, str)
                                      and v.count(",") == 1 and "." not in v else v)
     return pd.to_numeric(raw, errors="coerce")
 
@@ -134,7 +142,9 @@ def validate(df: pd.DataFrame, mapping: dict, outlier_threshold: float = 3.5,
             report["blocking_errors"].append(f"Mapped column '{col}' ({role}) not found")
     declared = normalise_unit(mapping.get("declared_unit"))
     if not mapping.get("unit_col") and not declared:
-        report["blocking_errors"].append("Choose the Hb unit (g/dL or g/L): there is no unit column")
+        report["blocking_errors"].append("Choose the Hb unit: there is no unit column")
+    if declared == "mmol/L" and mapping.get("mmol_form") not in ("fe", "hb4"):
+        report["blocking_errors"].append("Choose the mmol/L form: Hb(Fe) or Hb4")
     if analysis_unit not in ("g/dL", "g/L"):
         report["blocking_errors"].append("analysis_unit must be g/dL or g/L")
     if report["blocking_errors"]:
@@ -189,15 +199,24 @@ def validate(df: pd.DataFrame, mapping: dict, outlier_threshold: float = 3.5,
     exclude(values.isna() | nonpos, "missing, non-numeric or non-positive Hb")
 
     # --- units
+    form = {"fe": MMOL_FE, "hb4": MMOL_HB4}.get(mapping.get("mmol_form"), "mmol/L")
+
+    def plain(u):
+        return form if u == "mmol/L" else u
+
+    declared = plain(declared)
     if mapping.get("unit_col"):
         raw_units = df[mapping["unit_col"]]
         units = raw_units.map(normalise_unit).astype(object)
         if declared:  # declared unit fills only blank unit cells
             units = units.where(~_blank(raw_units), declared)
-        unsupported = units.isna()
+        units = units.map(plain)
+        report["plain_mmol_rows"] = int((raw_units.map(normalise_unit) == "mmol/L").sum())
+        unsupported = units.isna() | (units == "mmol/L")
         check("unsupported_units", "Missing or unsupported units (excluded)",
               "وحدات مفقودة أو غير مدعومة (مستبعدة)", unsupported.sum(), "warning",
-              _row_numbers(unsupported), "Supported: g/dL and g/L.", "المدعوم: g/dL و g/L.")
+              _row_numbers(unsupported), "Supported: g/dL, g/L and mmol/L (when its form is chosen).",
+              "المدعوم: g/dL و g/L و mmol/L (بعد تحديد نوعها).")
         exclude(unsupported, "missing or unsupported unit")
     else:
         units = pd.Series(declared, index=df.index, dtype=object)
@@ -207,12 +226,11 @@ def validate(df: pd.DataFrame, mapping: dict, outlier_threshold: float = 3.5,
         check("unit_conversion", "Rows converted to the analysis unit",
               "صفوف حُوِّلت إلى وحدة التحليل",
               sum(v for k, v in counts.items() if k != analysis_unit), "info", [],
-              f"Converted to {analysis_unit} (1 g/dL = 10 g/L).",
-              f"حُوِّلت إلى {analysis_unit} (1 g/dL = 10 g/L).")
+              f"Converted to {analysis_unit}.", f"حُوِّلت إلى {analysis_unit}.")
     factor = units.map(lambda u: UNIT_FACTORS_TO_G_L.get(str(u).lower(), np.nan) if u else np.nan)
     value_g_l = values * factor.astype(float)
     mism = pd.Series(False, index=df.index)
-    for u in ("g/dL", "g/L"):
+    for u in SUPPORTED_UNITS:
         sel = (units == u) & value_g_l.notna()
         mism.loc[sel] = magnitude_mismatch(value_g_l[sel].to_numpy(), u)
     check("unit_magnitude", "Values whose size does not match their unit (excluded)",
@@ -220,6 +238,19 @@ def validate(df: pd.DataFrame, mapping: dict, outlier_threshold: float = 3.5,
           "e.g. 135 labelled g/dL or 13.5 labelled g/L. Fix the unit in the file.",
           "مثل 135 بوحدة g/dL أو 13.5 بوحدة g/L. صحّح الوحدة في الملف.")
     exclude(mism, "value size does not match unit")
+    # Every conversion is listed with a real example from the file, to be shown before analysis.
+    to = UNIT_FACTORS_TO_G_L[analysis_unit.lower()]
+    report["conversions"] = []
+    for u in SUPPORTED_UNITS:
+        rows = values[(units == u) & ~excluded]
+        if len(rows) and u != analysis_unit:
+            f = UNIT_FACTORS_TO_G_L[u.lower()] / to
+            report["conversions"].append({"from": u, "to": analysis_unit, "rows": int(len(rows)),
+                                          "factor": round(f, 5), "example_from": float(rows.iloc[0]),
+                                          "example_to": round(float(rows.iloc[0]) * f, 2)})
+    raw_dates = date_raw[~excluded]
+    if len(raw_dates):
+        report["date_example"] = [str(raw_dates.iloc[0]), dates[raw_dates.index[0]].date().isoformat()]
 
     # --- sample size (aggregated)
     n = pd.Series(np.nan, index=df.index)
