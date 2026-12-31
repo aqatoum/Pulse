@@ -15,6 +15,11 @@ function fail() {
   waiting.clear();
 }
 
+// Keeps a full copy of the site on the device (one-link version only).
+export function saveOffline() {
+  if (IN_BROWSER) navigator.serviceWorker?.register("./sw.js").catch(() => {});
+}
+
 function start() {
   worker = new Worker(new URL(`${RUNTIME}/worker.js`, document.baseURI), { type: "module" });
   worker.onerror = fail;
@@ -24,7 +29,7 @@ function start() {
       fail();
     } else if (data.ready) {
       // Save the offline copy only now, so it does not slow down the first start.
-      navigator.serviceWorker?.register("./sw.js").catch(() => {});
+      saveOffline();
     } else {
       const w = waiting.get(data.id);
       waiting.delete(data.id);

@@ -1,0 +1,58 @@
+/* PULSE X simple story screens. Scoped under .st; colours come from .pxShell. */
+.st{ max-width:960px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+.st button{ font:inherit; cursor:pointer; }
+.st button:focus-visible, .st input:focus-visible{ outline:3px solid var(--px-brand); outline-offset:2px; }
+.stNav{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+.stNav button{ border:0; background:none; padding:8px 0; min-height:44px; color:var(--px-muted); font-size:14px; }
+.stNav i{ display:block; height:6px; border-radius:3px; background:var(--px-line2); margin-bottom:6px; }
+.stNav .on i, .stNav .done i{ background:var(--px-brand); }
+.stNav .on{ color:var(--px-ink); font-weight:700; }
+.stCard{ background:#fff; border:1px solid var(--px-line); border-radius:20px; padding:clamp(20px,4vw,40px); outline:none; }
+.stCard h1{ margin:0 0 12px; font-size:clamp(25px,4vw,38px); line-height:1.4; font-weight:700; text-wrap:balance; }
+.stSay{ margin:0 0 22px; font-size:clamp(17px,2.2vw,20px); line-height:1.9; color:var(--px-ink2); }
+.stDraw svg{ display:block; font-family:inherit; }
+.stTerm{ margin:20px 0 0; padding:12px 16px; border-radius:12px; background:var(--px-soft); font-size:16px; line-height:1.8; }
+.stTerm b{ color:var(--px-brand2); }
+.stSynth{ margin:12px 0 0; font-size:14px; color:var(--px-muted); }
+.stTeam{ margin:24px 0 0; font-size:14px; line-height:1.9; color:var(--px-muted); }
+.stChain{ list-style:none; margin:0; padding:20px 12px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; background:var(--px-soft); border-radius:16px; text-align:center; }
+.stChain li{ position:relative; font-size:clamp(14px,2vw,18px); }
+.stChain li + li::before{ content:"←"; position:absolute; inset-inline-start:-14px; top:28%; font-size:26px; color:var(--px-muted); }
+.stChain svg{ width:100%; display:block; }
+.stPick{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:16px; }
+.stPick button{ min-height:48px; padding:8px 22px; border-radius:12px; border:2px solid var(--px-line2); background:#fff; font-size:17px; font-weight:600; color:var(--px-ink); }
+.stPick button[aria-pressed=true]{ border-color:var(--px-ink); }
+.stPick .right{ background:var(--px-brand); border-color:var(--px-brand); color:#fff; }
+.stGuards{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; align-items:center; text-align:center; font-size:16px; }
+.stGuard b{ font-size:19px; }
+.stTube{ position:relative; width:clamp(56px,12vw,90px); height:180px; margin:10px auto; border-radius:14px; background:#e2e8f0; overflow:hidden; border-top:4px dashed var(--px-bad); }
+.stTube i{ position:absolute; inset:auto 0 0; transition:height .25s; }
+.stLamp svg{ width:clamp(70px,14vw,110px); display:block; margin:0 auto 8px; }
+.stLamp b{ font-size:21px; }
+.stLamp.on b{ color:var(--px-bad); }
+.stSlide{ display:block; text-align:center; margin-top:20px; }
+.stSlide span{ font-size:19px; font-weight:700; }
+.stSlide input{ display:block; width:min(100%,520px); height:44px; margin:0 auto; accent-color:var(--px-brand); }
+.stSlide small{ font-size:14px; color:var(--px-muted); }
+.stTwo{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
+.stTwo h2{ margin:0; font-size:19px; }
+.stTwo p{ margin:4px 0 14px; font-size:15px; color:var(--px-muted); }
+.stBars{ display:grid; gap:12px; }
+.stBars > div{ display:grid; grid-template-columns:minmax(0,1fr) 40px; column-gap:10px; align-items:center; }
+.stBars span{ grid-column:1/-1; font-size:15px; }
+.stBars i{ display:block; height:20px; border-radius:4px 0 0 4px; }
+.stBars b{ font-size:18px; }
+.stLimits{ margin:24px 0 0; padding-inline-start:20px; font-size:16px; line-height:1.9; color:var(--px-ink2); }
+.stMove{ display:flex; justify-content:space-between; align-items:center; }
+.stMove button{ min-width:130px; min-height:52px; border-radius:14px; border:2px solid var(--px-brand); background:var(--px-brand); color:#fff; font-size:18px; font-weight:700; }
+.stMove .ghost{ background:#fff; color:var(--px-brand2); }
+.stMove button:disabled{ visibility:hidden; }
+.stLab{ align-self:center; border:0; background:none; padding:10px; min-height:44px; font-size:15px; color:var(--px-brand2); text-decoration:underline; }
+@media (max-width:640px){
+  .stTwo{ grid-template-columns:1fr; }
+  .stNav span{ display:none; }
+  .stMove button{ min-width:104px; }
+  .pxBrandSub{ display:none; }
+}
+@media (prefers-reduced-motion:reduce){ .stTube i{ transition:none; } }
+.pxLogo{ flex:none; }
