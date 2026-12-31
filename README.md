@@ -9,7 +9,8 @@ supervised by Ahmad Qatoum (أحمد قطوم). AI assistance is disclosed in
 [`AI_CONTRIBUTION_LOG.md`](AI_CONTRIBUTION_LOG.md).
 
 - **One public link, nothing to install (Arabic guide):** [`docs/ONE_LINK_AR.md`](docs/ONE_LINK_AR.md)
-- **Simple story (default view):** seven screens for students and non-specialist judges, `apps/pulse-portal/src/pages/story/`. It only draws `story_data.json`, made by `research/scripts/make_story.py`. Detailed analysis pages open at `#lab`.
+- **Main story (default view):** early warning from white blood cells, five screens for students and non-specialist judges, `apps/pulse-portal/src/pages/story/WhiteStory.jsx`. It only draws `white_story.json`, made by `research/scripts/make_white_story.py` from real public weekly totals. Rules and targets, fixed before the final test: [`research/docs/PROTOCOL_WHITE_CELLS.md`](research/docs/PROTOCOL_WHITE_CELLS.md).
+- **Second example, hemoglobin (synthetic data):** seven screens at `#hb`, upload page at `#try`, detailed analysis pages at `#lab`.
 - **Run on Windows (Arabic, step by step):** [`docs/RUN_WINDOWS_AR.md`](docs/RUN_WINDOWS_AR.md) — `setup-windows.bat`, then `start-pulse-x.bat`
 - Engine, tests and experiment: [`research/README.md`](research/README.md)
 - Methods, sources and limitations: [`research/docs/METHODS.md`](research/docs/METHODS.md)

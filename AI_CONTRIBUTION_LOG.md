@@ -116,3 +116,20 @@ numbers are copied from `research/experiments/main`. No engine code or method ch
 **Results produced in this session:** `research/experiments/scenarios/results.json`, one run, saved as it came out.
 It shows two weaknesses: more false alarms than the target (about 54 % of stable samples in a year) and false alarms
 in seasonal data (about 97 %). EWMA, CUSUM, hybrid rules and their settings were not changed.
+
+---
+
+## 2026-12-31 — White cells as main subject, final test on real data, five new screens (branch `claude/project-thread-sn7erl`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code.
+- **Directed by:** Ahmad Qatoum (project owner and supervisor), who dropped "the hybrid is better" as the goal, chose inflammatory markers / white cells as an early warning before cases are registered, set the rule none = normal, one method = watch, two or more = alert, and approved the plan before the work started.
+- **Student involvement in this session: none.**
+
+| Item | What the AI did | Provenance now | Human check still needed |
+|---|---|---|---|
+| `research/docs/PROTOCOL_WHITE_CELLS.md` | Proposed marker, limits, dates and targets; committed (0b6b90d) before the test hospitals' white-cell results were opened | AI, direction from Ahmad Qatoum | **Team** must be able to explain every rule |
+| `pulse_engine/early_warning.py`, `scripts/run_white_cells.py`, `scripts/false_alarms.py`, tests | Wrote the weekly share, the three-level rule, the final test and the false-alarm simulation | AI | Work one week by hand |
+| `experiments/white_cells/*` | Downloaded public data, kept weekly totals only, ran the final test once | AI | Check two weekly totals against the source |
+| `pages/story/WhiteStory.jsx`, `Deck.jsx`, `make_white_story.py` | Designed five screens and wrote **all** their Arabic text; the older hemoglobin screens moved to `#hb` | AI | **Students rewrite or approve every sentence in their own words**; science teacher and Arabic reviewer check it |
+| `App.jsx`, README files, `ONE_LINK_AR.md`, METHODS section 15 | Updated to match | AI | – |
+

@@ -75,6 +75,16 @@ Regenerate the synthetic samples (fixed seed 20261220):
 python scripts/make_samples.py
 ```
 
+## White cells: early warning on real data (main subject since 2026-12-31)
+
+```bash
+python scripts/run_white_cells.py aggregate RAW_DIR 1101 1285 11101 11121 6   # raw Zenodo JSON -> weekly totals
+python scripts/run_white_cells.py evaluate                                    # -> experiments/white_cells/results.json
+python scripts/make_white_story.py                                            # -> data for the five screens
+```
+
+Rules and targets: [`docs/PROTOCOL_WHITE_CELLS.md`](docs/PROTOCOL_WHITE_CELLS.md). Results and limits: `docs/METHODS.md` section 15.
+
 ## 5. Layout
 
 ```

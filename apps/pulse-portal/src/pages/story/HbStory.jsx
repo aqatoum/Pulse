@@ -1,11 +1,11 @@
-// The simple version of PULSE X for students and non-specialist judges:
-// seven screens, one idea and one drawing each. Nothing is calculated here.
+// Second example of PULSE X, opened at #hb: hemoglobin in an imaginary town, synthetic data.
+// Seven screens, one idea and one drawing each. Nothing is calculated here.
 // Every number comes from story_data.json, made by research/scripts/make_story.py.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import { SUPERVISOR, TEAM } from "../workspace/text.js";
 import { C, Draw, T } from "./draw.jsx";
 import data from "./story_data.json";
-import "./story.css";
+import Deck from "./Deck.jsx";
 
 const { demo, results } = data;
 const LAST = demo.first_signal_week.hybrid;   // drawings stop at the first signal
@@ -283,7 +283,7 @@ function ChangeScreen() {
 }
 
 const SCREENS = [
-  { key: "idea", name: "الفكرة", body: () => (
+  { key: "hb-idea", name: "الفكرة", body: () => (
     <>
       <h1>هل نستطيع ملاحظة تغيّر صغير في المجتمع مبكرًا؟</h1>
       <p className="stSay">
@@ -295,36 +295,36 @@ const SCREENS = [
         <br />استُخدمت أدوات الذكاء الاصطناعي في بناء البرمجيات وكتابة نصوص العرض، والاستخدام موثّق في سجل المشروع.</p>
     </>
   ) },
-  { key: "usual", name: "المعتاد", term: ["خط الأساس", "المتوسط المعتاد، ونحسبه من فترة سابقة مستقرة."], body: () => (
+  { key: "hb-usual", name: "المعتاد", term: ["خط الأساس", "المتوسط المعتاد، ونحسبه من فترة سابقة مستقرة."], body: () => (
     <>
       <h1>أولًا نتعرّف إلى الرقم المعتاد</h1>
       <p className="stSay">كل نقطة هي متوسط أسبوع واحد. يتغير الرقم قليلًا كل أسبوع، وهذا طبيعي، لكنه يبقى قريبًا من <b>{one(demo.baseline)}</b>.</p>
       <UsualPicture />
     </>
   ) },
-  { key: "change", name: "التغيّر", body: ChangeScreen },
-  { key: "ewma", name: "طريقة EWMA", term: ["زمن الاكتشاف", "المدة من بداية التغيّر حتى أول تنبيه. هنا: أسبوعان."], body: () => (
+  { key: "hb-change", name: "التغيّر", body: ChangeScreen },
+  { key: "hb-ewma", name: "طريقة EWMA", term: ["زمن الاكتشاف", "المدة من بداية التغيّر حتى أول تنبيه. هنا: أسبوعان."], body: () => (
     <>
       <h1>الطريقة الأولى تشبه معدّل العلامات</h1>
       <p className="stSay">لا تحكم من أسبوع واحد، بل تحسب معدّلًا للأسابيع، والأحدث له وزن أكبر. إذا نزل المعدّل تحت الحد، يظهر تنبيه.</p>
       <EwmaPicture />
     </>
   ) },
-  { key: "cusum", name: "طريقة CUSUM", term: ["التنبيه", "إشارة إلى أن المتوسط ابتعد عن المعتاد، وليس تأكيدًا لوجود مرض."], body: () => (
+  { key: "hb-cusum", name: "طريقة CUSUM", term: ["التنبيه", "إشارة إلى أن المتوسط ابتعد عن المعتاد، وليس تأكيدًا لوجود مرض."], body: () => (
     <>
       <h1>الطريقة الثانية تشبه الحصّالة</h1>
       <p className="stSay">كل أسبوع منخفض بوضوح يضيف إلى الحصّالة، والأسبوع المعتاد يُنقص منها. إذا تجاوزت الحد، يظهر تنبيه.</p>
       <CusumPicture />
     </>
   ) },
-  { key: "both", name: "الطريقتان معًا", term: ["الطريقة الهجينة", "تعمل الطريقتان معًا، ويكفي أن تتجاوز إحداهما حدها."], body: () => (
+  { key: "hb-both", name: "الطريقتان معًا", term: ["الطريقة الهجينة", "تعمل الطريقتان معًا، ويكفي أن تتجاوز إحداهما حدها."], body: () => (
     <>
       <h1>ماذا لو عملت الطريقتان معًا؟</h1>
       <p className="stSay">مثل حارسين يراقبان المكان نفسه: إذا نبّه أحدهما، ظهر التنبيه.</p>
       <HybridPicture />
     </>
   ) },
-  { key: "result", name: "النتيجة", term: ["الإنذار الكاذب", "تنبيه يظهر مع أنه لم يحدث تغيّر. ضُبطت الطرق الثلاث على المعدل المستهدف نفسه لتكون المقارنة عادلة."], body: () => (
+  { key: "hb-result", name: "النتيجة", term: ["الإنذار الكاذب", "تنبيه يظهر مع أنه لم يحدث تغيّر. ضُبطت الطرق الثلاث على المعدل المستهدف نفسه لتكون المقارنة عادلة."], body: () => (
     <>
       <h1>هل الطريقتان معًا أفضل؟ لم يثبت ذلك</h1>
       <p className="stSay">
@@ -340,51 +340,6 @@ const SCREENS = [
   ) },
 ];
 
-export default function StoryPage({ onTry }) {
-  const [i, setI] = useState(() => Math.max(0, SCREENS.findIndex((s) => `#${s.key}` === window.location.hash)));
-  const box = useRef(null);
-  const s = SCREENS[i];
-  const Body = s.body;
-
-  function go(k) {
-    if (k < 0 || k >= SCREENS.length || k === i) return;
-    setI(k);
-    try { window.history.replaceState(null, "", `#${SCREENS[k].key}`); } catch { /* not allowed in some frames */ }
-    window.scrollTo(0, 0);
-    box.current?.focus({ preventScroll: true });
-  }
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.target.closest?.("input, button.stTry")) return;
-      if (e.key === "ArrowLeft") go(i + 1);   // the interface reads right to left
-      if (e.key === "ArrowRight") go(i - 1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-
-  return (
-    <div className="st">
-      <nav className="stNav" aria-label="شاشات العرض">
-        {SCREENS.map((x, k) => (
-          <button key={x.key} type="button" className={k === i ? "on" : k < i ? "done" : ""}
-            aria-current={k === i ? "step" : undefined} onClick={() => go(k)}><i /><span>{x.name}</span></button>
-        ))}
-      </nav>
-      <article className="stCard" key={s.key} ref={box} tabIndex={-1} aria-label={s.name}>
-        <Body />
-        {s.term && <p className="stTerm"><b>{s.term[0]}:</b> {s.term[1]}</p>}
-        {i > 0 && i < SCREENS.length - 1 && <p className="stSynth">مثال على بلدة افتراضية ببيانات اصطناعية</p>}
-      </article>
-      <div className="stMove">
-        <button type="button" className="ghost" disabled={i === 0} onClick={() => go(i - 1)}>السابق</button>
-        <span>{i + 1} من {SCREENS.length}</span>
-        {i < SCREENS.length - 1
-          ? <button type="button" onClick={() => go(i + 1)}>التالي</button>
-          : <button type="button" onClick={() => go(0)}>من البداية</button>}
-      </div>
-      {onTry && <button type="button" className="stTry" onClick={onTry}>جرّب بنفسك: ارفع فحوصات وشاهد المنحنى</button>}
-    </div>
-  );
+export default function HbStory({ children }) {
+  return <Deck screens={SCREENS} note="مثال على بلدة افتراضية ببيانات اصطناعية">{children}</Deck>;
 }

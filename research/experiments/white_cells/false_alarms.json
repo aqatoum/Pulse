@@ -1,0 +1,29 @@
+{
+ "data": "SYNTHETIC",
+ "limits": {
+  "lam": 0.2,
+  "L": 2.4,
+  "k": 0.5,
+  "h": 3.55
+ },
+ "runs": 2000,
+ "seed": 20261231,
+ "reference_weeks": 21,
+ "watched_weeks": 52,
+ "meaning": "share of simulated years with at least one signal",
+ "stable": {
+  "ewma": 0.321,
+  "cusum": 0.322,
+  "alert": 0.269
+ },
+ "stable_autocorrelated_0.3": {
+  "ewma": 0.492,
+  "cusum": 0.53,
+  "alert": 0.459
+ },
+ "seasonal_1sd": {
+  "ewma": 1.0,
+  "cusum": 1.0,
+  "alert": 1.0
+ }
+}
