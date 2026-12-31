@@ -133,3 +133,7 @@ in seasonal data (about 97 %). EWMA, CUSUM, hybrid rules and their settings were
 | `pages/story/WhiteStory.jsx`, `Deck.jsx`, `make_white_story.py` | Designed five screens and wrote **all** their Arabic text; the older hemoglobin screens moved to `#hb` | AI | **Students rewrite or approve every sentence in their own words**; science teacher and Arabic reviewer check it |
 | `App.jsx`, README files, `ONE_LINK_AR.md`, METHODS section 15 | Updated to match | AI | – |
 
+**Results produced in this session:** `research/experiments/white_cells/results.json`, one run, saved as it came out.
+**The early-warning target was not met:** four of the five test hospitals had no 2024 data, and the alert of the only
+eligible one came in the start week of the wave, not before it. No rule was changed after the result. False-alarm rates
+are in `false_alarms.json` (synthetic data).

@@ -20,6 +20,17 @@ def test_story_file_matches_results():
 def test_results_file_matches_weekly_totals():
     fresh = run_white_cells.evaluate(sims=False)
     for a, b in zip(fresh["hospitals"], RESULTS["hospitals"], strict=True):
-        assert a == pytest.approx({k: v for k, v in b.items() if k != "luck"})
+        assert a.keys() == b.keys() - {"luck"}
+        for k, v in a.items():
+            assert v == (pytest.approx(b[k]) if isinstance(v, float) else b[k]), k
     assert fresh["target_early"] == RESULTS["target_early"]
     assert fresh["target_quiet"] == RESULTS["target_quiet"]
+
+
+def test_wording_still_true():
+    """Facts written as words on the last screens. If one fails, the Arabic text must change too."""
+    h = {x["hospital"]: x for x in RESULTS["hospitals"]}
+    new = [x for x in RESULTS["hospitals"] if x["role"] == "test"]
+    assert len(new) == 5 and [x["hospital"] for x in new if x["eligible"]] == ["1285"]
+    assert (h["1147"]["lead_weeks"], h["1151"]["lead_weeks"], h["1285"]["lead_weeks"]) == (2, 1, 0)
+    assert RESULTS["target_early"]["met"] is False

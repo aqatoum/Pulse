@@ -66,7 +66,8 @@ a.stTry{ display:inline-flex; align-items:center; text-decoration:none; }
 .wsPanel h2{ margin:14px 0 4px; font-size:19px; } .wsPanel p{ margin:4px 0 0; font-size:16px; font-weight:600; }
 .wsTable{ overflow-x:auto; } .wsTable table{ width:100%; border-collapse:collapse; font-size:16px; }
 .wsTable th, .wsTable td{ padding:10px 8px; text-align:start; border-bottom:1px solid var(--px-line); vertical-align:top; }
-.wsTable thead th{ font-size:14px; color:var(--px-muted); } .wsTable td i{ display:block; font-style:normal; font-size:14px; font-weight:600; }
+.wsTable thead th{ font-size:14px; color:var(--px-muted); } .wsTable i{ display:block; font-style:normal; font-size:14px; font-weight:600; }
+.wsTable .main{ background:var(--px-soft); }
 .wsTable .ok{ color:var(--px-brand2); } .wsTable .no{ color:var(--px-bad); }
 @media (max-width:640px){
   .wsSteps{ grid-template-columns:1fr; } .wsSteps li{ flex-direction:row; flex-wrap:wrap; padding:12px; text-align:start; }

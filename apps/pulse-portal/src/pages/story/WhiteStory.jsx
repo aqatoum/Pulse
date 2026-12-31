@@ -129,20 +129,19 @@ function Panel({ field, max, ticks, title, mark, text, usual }) {
 
 /* -------------------------------------------------------------- 5. result */
 
+const when = (n) => (n === null ? "لم يظهر" : n > 0 ? `قبل البداية ب${weeks(n)}` : n === 0 ? "في أسبوع البداية نفسه" : `بعد البداية ب${weeks(-n)}`);
+
 function Hospitals() {
-  const rows = data.hospitals.filter((h) => h.role === "test");
   return (
     <div className="wsTable">
       <table>
-        <thead><tr><th>المستشفى</th><th>فحوص كل أسبوع</th><th>متى ظهر التنبيه؟</th><th>تنبيهات في الأشهر الهادئة</th></tr></thead>
+        <thead><tr><th>المستشفى</th><th>النتائج المرتفعة</th><th>متى ظهر التنبيه؟</th></tr></thead>
         <tbody>
-          {rows.map((h) => (
-            <tr key={h.hospital}>
-              <th>{h.hospital}</th><td>{Math.round(h.median_tests_per_week).toLocaleString("en")}</td>
-              <td>{!h.eligible ? "بياناته لا تكفي" : h.lead_weeks === null ? "لم يظهر" : h.lead_weeks > 0
-                ? `قبل البداية ب${weeks(h.lead_weeks)}` : h.lead_weeks === 0 ? "في أسبوع البداية" : `بعد البداية ب${weeks(-h.lead_weeks)}`}
-                {h.eligible && <i className={h.early_ok ? "ok" : "no"}>{h.early_ok ? "✓ حقق الهدف" : "✗ لم يحققه"}</i>}</td>
-              <td>{h.quiet_alerts ?? "—"}</td>
+          {data.hospitals.filter((h) => h.eligible).map((h) => (
+            <tr key={h.hospital} className={h.role === "test" ? "main" : ""}>
+              <th>{h.hospital}<i>{h.role === "test" ? "الاختبار النهائي" : "تجربة أولى"}</i></th>
+              <td>{h.usual.toFixed(1)}% في المعتاد<br />{h.winter.toFixed(1)}% وقت الموجة</td>
+              <td>{when(h.lead_weeks)}{h.role === "test" && <i className={h.early_ok ? "ok" : "no"}>{h.early_ok ? "✓ تحقق الهدف" : "✗ لم يتحقق الهدف"}</i>}</td>
             </tr>
           ))}
         </tbody>
@@ -184,7 +183,7 @@ const SCREENS = [
     term: ["بداية الموجة", "أول أسبوع تصل فيه فحوص الإنفلونزا الإيجابية في الصين إلى 10%. هذا حد اخترناه نحن، وليس إعلانًا رسميًا."], body: () => (
       <>
         <h1>في هذا المستشفى سبق التنبيه الموجة ب{weeks(LEAD)}</h1>
-        <p className="stSay">الرسم الأول من فحوص الدم، والثاني من الأرقام الرسمية. قارن مكان النقطتين.</p>
+        <p className="stSay">الرسم الأول من فحوص الدم، والثاني من الأرقام الرسمية. قارن مكان النقطتين. هذا مستشفى جرّبنا عليه الفكرة أولًا، والنتيجة الكاملة في الشاشة التالية.</p>
         <Panel field="high" max={12} ticks={[0, 4, 8, 12]} usual={data.usual} title="نسبة نتائج الكريات البيضاء المرتفعة"
           mark={data.alert} text={`تنبيه PULSE X: أسبوع ${day(data.alert)}. الخط المتقطع الأخضر هو المعتاد.`} />
         <Panel field="flu" max={30} ticks={[0, 10, 20, 30]} title="نسبة فحوص الإنفلونزا الإيجابية في الصين"
@@ -193,11 +192,12 @@ const SCREENS = [
     ) },
   { key: "truth", name: "النتيجة", body: () => (
     <>
-      <h1>RESULT_TITLE</h1>
-      <p className="stSay">RESULT_SAY</p>
+      <h1>رأينا الموجة في الدم، ولم نثبت بعد أننا نسبقها</h1>
+      <p className="stSay">كتبنا الهدف أولًا: أن يسبق التنبيه بداية الموجة بأسبوع على الأقل. ثم فتحنا بيانات خمسة مستشفيات جديدة.
+        واحد منها فقط فيه بيانات من خريف 2024، وجاء تنبيهه مع بداية الموجة، لا قبلها.</p>
       <Hospitals />
       <ul className="stLimits">
-        <li>موجة واحدة في شتاء واحد. قد يكون الارتفاع عادة شتوية لا علاقة لها بالموجة.</li>
+        <li>موجة واحدة في شتاء واحد. الكريات البيضاء ترتفع قليلًا في الشتاء عادة، فقد لا تكون الموجة هي السبب.</li>
         <li>نقول «قبل التسجيل الرسمي»، ولا نقول «قبل الأعراض»، فبعض من فُحصوا كانوا مرضى أصلًا.</li>
         <li>التنبيه يدعو الجهة الصحية إلى التحقق. لا يحدد المرض، ولا يشخّص أحدًا.</li>
         <li><b>الخطوة التالية في الأردن:</b> أعداد أسبوعية بلا أسماء من مختبر أردني، ومقارنتها بأرقام الإنفلونزا الأردنية المنشورة منذ 2010.</li>
