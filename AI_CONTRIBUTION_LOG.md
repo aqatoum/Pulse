@@ -77,3 +77,21 @@ hybrid superiority, clinical validity or real-world prediction is made.
 **Results produced in this session:** software checks only. For the sample file, the
 browser version and the local server gave the same analysis values. No engine code,
 method or default changed, and there are no new scientific results.
+
+---
+
+## 2026-12-31 — Simple story screens (branch `claude/project-thread-bos5dr`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code.
+- **Directed by:** Ahmad Qatoum, who said the site and its charts were hard for school students and asked for an idea and results that are easy to explain to a non-specialist committee.
+- **Student involvement in this session: none.**
+
+| Item | What the AI did | Provenance now | Human check still needed |
+|---|---|---|---|
+| `apps/pulse-portal/src/pages/story/*` | Designed seven simple screens and wrote **all** their Arabic text, including the comparisons (school marks average for EWMA, money box for CUSUM, two guards for the hybrid) | AI | **Students rewrite or approve every sentence in their own words**; science teacher and Arabic reviewer check it |
+| `research/scripts/make_story.py`, `tests/test_story.py` | Exported existing engine and experiment values for the screens, with tests that the shown facts match | AI | Team should be able to say where each number comes from |
+| `App.jsx`, `browserEngine.js`, docs | Made the simple screens the first view; detailed pages kept at `#lab`; offline copy saved from the first view too | AI | – |
+
+**Results produced in this session:** no new experiment. One synthetic demo series (project
+seed 20261220, first and only seed used) was analysed with default settings; the comparison
+numbers are copied from `research/experiments/main`. No engine code or method changed.
