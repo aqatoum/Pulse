@@ -2,7 +2,7 @@
 .st{ max-width:960px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
 .st button{ font:inherit; cursor:pointer; }
 .st button:focus-visible, .st input:focus-visible{ outline:3px solid var(--px-brand); outline-offset:2px; }
-.stNav{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+.stNav{ display:grid; gap:6px; }
 .stNav button{ border:0; background:none; padding:8px 0; min-height:44px; color:var(--px-muted); font-size:14px; }
 .stNav i{ display:block; height:6px; border-radius:3px; background:var(--px-line2); margin-bottom:6px; }
 .stNav .on i, .stNav .done i{ background:var(--px-brand); }
@@ -48,7 +48,29 @@
 .stMove .ghost{ background:#fff; color:var(--px-brand2); }
 .stMove button:disabled{ visibility:hidden; }
 .stTry{ align-self:center; border:2px solid var(--px-line2); border-radius:14px; background:#fff; padding:10px 22px; min-height:52px; font-size:17px; font-weight:600; color:var(--px-brand2); }
+.stLinks{ display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+a.stTry{ display:inline-flex; align-items:center; text-decoration:none; }
+.wsSteps{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; text-align:center; }
+.wsSteps li{ position:relative; padding:18px 10px; border-radius:16px; background:var(--px-soft); border:2px solid var(--px-line); display:flex; flex-direction:column; align-items:center; gap:8px; font-size:18px; line-height:1.6; }
+.wsSteps i{ font-style:normal; font-weight:700; width:38px; height:38px; line-height:38px; border-radius:50%; background:#fff; border:1px solid var(--px-line2); }
+.wsSteps span{ font-size:15px; font-weight:600; }
+.wsSteps .us{ background:var(--px-brandSoft); border-color:var(--px-brand); } .wsSteps .us span{ color:var(--px-brand2); }
+.wsSteps .them span{ color:var(--px-bad); }
+.wsHundred svg{ display:block; width:100%; max-width:760px; margin:22px auto 0; }
+.wsHundred .stPick{ margin:0; } .wsHundred .stPick button[aria-pressed=true]{ background:var(--px-ink); color:#fff; }
+.wsCount{ text-align:center; font-size:20px; margin:8px 0 0; } .wsCount b{ font-size:34px; color:#6a4ce2; }
+.stGuard small{ display:block; min-height:3.2em; font-size:14px; color:var(--px-muted); }
+.wsLevel{ display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--px-ink2); }
+.wsLevel i{ font-style:normal; font-weight:700; font-size:44px; width:92px; height:92px; line-height:92px; border-radius:50%; color:#fff; background:var(--c); }
+.wsLevel b{ font-size:24px; color:var(--c); } .wsLevel span{ font-size:15px; min-height:3em; }
+.wsPanel h2{ margin:14px 0 4px; font-size:19px; } .wsPanel p{ margin:4px 0 0; font-size:16px; font-weight:600; }
+.wsTable{ overflow-x:auto; } .wsTable table{ width:100%; border-collapse:collapse; font-size:16px; }
+.wsTable th, .wsTable td{ padding:10px 8px; text-align:start; border-bottom:1px solid var(--px-line); vertical-align:top; }
+.wsTable thead th{ font-size:14px; color:var(--px-muted); } .wsTable i{ display:block; font-style:normal; font-size:14px; font-weight:600; }
+.wsTable .main{ background:var(--px-soft); }
+.wsTable .ok{ color:var(--px-brand2); } .wsTable .no{ color:var(--px-bad); }
 @media (max-width:640px){
+  .wsSteps{ grid-template-columns:1fr; } .wsSteps li{ flex-direction:row; flex-wrap:wrap; padding:12px; text-align:start; }
   .stTwo{ grid-template-columns:1fr; }
   .stNav span{ display:none; }
   .stMove button{ min-width:104px; }

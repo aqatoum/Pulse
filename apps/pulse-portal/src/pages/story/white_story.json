@@ -1,0 +1,336 @@
+{
+ "data": "REAL, weekly totals only",
+ "made_by": "research/scripts/make_white_story.py",
+ "hospital": "1151",
+ "tests_per_week": 2200.0,
+ "usual": 6.21,
+ "wave": 8.41,
+ "alert": "2024-12-02",
+ "official_start": "2024-12-09",
+ "line": [
+  {
+   "week": "2024-05-06",
+   "high": 6.73,
+   "flu": 7.6
+  },
+  {
+   "week": "2024-05-13",
+   "high": 6.9,
+   "flu": 7.18
+  },
+  {
+   "week": "2024-05-20",
+   "high": 6.33,
+   "flu": 6.09
+  },
+  {
+   "week": "2024-05-27",
+   "high": 5.52,
+   "flu": 5.85
+  },
+  {
+   "week": "2024-06-03",
+   "high": 6.08,
+   "flu": 5.96
+  },
+  {
+   "week": "2024-06-10",
+   "high": 5.76,
+   "flu": 6.05
+  },
+  {
+   "week": "2024-06-17",
+   "high": 7.19,
+   "flu": 6.76
+  },
+  {
+   "week": "2024-06-24",
+   "high": 4.59,
+   "flu": 7.53
+  },
+  {
+   "week": "2024-07-01",
+   "high": 5.48,
+   "flu": 8.15
+  },
+  {
+   "week": "2024-07-08",
+   "high": 5.55,
+   "flu": 7.45
+  },
+  {
+   "week": "2024-07-15",
+   "high": 5.86,
+   "flu": 6.45
+  },
+  {
+   "week": "2024-07-22",
+   "high": 6.61,
+   "flu": 6.09
+  },
+  {
+   "week": "2024-07-29",
+   "high": 6.61,
+   "flu": 6.09
+  },
+  {
+   "week": "2024-08-05",
+   "high": 7.15,
+   "flu": 4.99
+  },
+  {
+   "week": "2024-08-12",
+   "high": 7.27,
+   "flu": 4.77
+  },
+  {
+   "week": "2024-08-19",
+   "high": 7.75,
+   "flu": 3.97
+  },
+  {
+   "week": "2024-08-26",
+   "high": 6.49,
+   "flu": 3.32
+  },
+  {
+   "week": "2024-09-02",
+   "high": 5.51,
+   "flu": 3.69
+  },
+  {
+   "week": "2024-09-09",
+   "high": 4.85,
+   "flu": 4.02
+  },
+  {
+   "week": "2024-09-16",
+   "high": 6.5,
+   "flu": 3.66
+  },
+  {
+   "week": "2024-09-23",
+   "high": 5.64,
+   "flu": 3.54
+  },
+  {
+   "week": "2024-09-30",
+   "high": 5.97,
+   "flu": 2.65
+  },
+  {
+   "week": "2024-10-07",
+   "high": 5.91,
+   "flu": 2.62
+  },
+  {
+   "week": "2024-10-14",
+   "high": 6.65,
+   "flu": 2.54
+  },
+  {
+   "week": "2024-10-21",
+   "high": 6.49,
+   "flu": 2.88
+  },
+  {
+   "week": "2024-10-28",
+   "high": 6.71,
+   "flu": 3.37
+  },
+  {
+   "week": "2024-11-04",
+   "high": 6.86,
+   "flu": 3.51
+  },
+  {
+   "week": "2024-11-11",
+   "high": 7.05,
+   "flu": 4.13
+  },
+  {
+   "week": "2024-11-18",
+   "high": 7.13,
+   "flu": 5.52
+  },
+  {
+   "week": "2024-11-25",
+   "high": 7.63,
+   "flu": 7.84
+  },
+  {
+   "week": "2024-12-02",
+   "high": 7.41,
+   "flu": 9.22
+  },
+  {
+   "week": "2024-12-09",
+   "high": 8.28,
+   "flu": 14.03
+  },
+  {
+   "week": "2024-12-16",
+   "high": 8.03,
+   "flu": 21.02
+  },
+  {
+   "week": "2024-12-23",
+   "high": 9.7,
+   "flu": 28.34
+  }
+ ],
+ "guards": [
+  {
+   "week": "2024-10-14",
+   "high": 6.65,
+   "ewma": 0.018,
+   "cusum": 0.01,
+   "level": "normal"
+  },
+  {
+   "week": "2024-10-21",
+   "high": 6.49,
+   "ewma": 0.107,
+   "cusum": 0.0,
+   "level": "normal"
+  },
+  {
+   "week": "2024-10-28",
+   "high": 6.71,
+   "ewma": 0.243,
+   "cusum": 0.03,
+   "level": "normal"
+  },
+  {
+   "week": "2024-11-04",
+   "high": 6.86,
+   "ewma": 0.395,
+   "cusum": 0.111,
+   "level": "normal"
+  },
+  {
+   "week": "2024-11-11",
+   "high": 7.05,
+   "ewma": 0.572,
+   "cusum": 0.257,
+   "level": "normal"
+  },
+  {
+   "week": "2024-11-18",
+   "high": 7.13,
+   "ewma": 0.736,
+   "cusum": 0.43,
+   "level": "normal"
+  },
+  {
+   "week": "2024-11-25",
+   "high": 7.63,
+   "ewma": 1.022,
+   "cusum": 0.776,
+   "level": "watch"
+  },
+  {
+   "week": "2024-12-02",
+   "high": 7.41,
+   "ewma": 1.181,
+   "cusum": 1.045,
+   "level": "alert"
+  }
+ ],
+ "hospitals": [
+  {
+   "hospital": "1147",
+   "role": "explored",
+   "eligible": true,
+   "median_tests_per_week": 594.5,
+   "usual": 6.32,
+   "winter": 8.07,
+   "first_alert": "2024-11-25",
+   "lead_weeks": 2,
+   "early_ok": true,
+   "quiet_alerts": 3
+  },
+  {
+   "hospital": "1151",
+   "role": "explored",
+   "eligible": true,
+   "median_tests_per_week": 2183.0,
+   "usual": 6.21,
+   "winter": 8.41,
+   "first_alert": "2024-12-02",
+   "lead_weeks": 1,
+   "early_ok": true,
+   "quiet_alerts": null
+  },
+  {
+   "hospital": "1101",
+   "role": "test",
+   "eligible": false,
+   "median_tests_per_week": 3168.0,
+   "usual": null,
+   "winter": null,
+   "first_alert": null,
+   "lead_weeks": null,
+   "early_ok": null,
+   "quiet_alerts": null
+  },
+  {
+   "hospital": "1285",
+   "role": "test",
+   "eligible": true,
+   "median_tests_per_week": 1646.0,
+   "usual": 6.76,
+   "winter": 8.69,
+   "first_alert": "2024-12-09",
+   "lead_weeks": 0,
+   "early_ok": false,
+   "quiet_alerts": 0
+  },
+  {
+   "hospital": "11101",
+   "role": "test",
+   "eligible": false,
+   "median_tests_per_week": 1498.0,
+   "usual": null,
+   "winter": null,
+   "first_alert": null,
+   "lead_weeks": null,
+   "early_ok": null,
+   "quiet_alerts": null
+  },
+  {
+   "hospital": "11121",
+   "role": "test",
+   "eligible": false,
+   "median_tests_per_week": 796.0,
+   "usual": null,
+   "winter": null,
+   "first_alert": null,
+   "lead_weeks": null,
+   "early_ok": null,
+   "quiet_alerts": null
+  },
+  {
+   "hospital": "6",
+   "role": "test",
+   "eligible": false,
+   "median_tests_per_week": 2907.0,
+   "usual": null,
+   "winter": null,
+   "first_alert": null,
+   "lead_weeks": null,
+   "early_ok": null,
+   "quiet_alerts": null
+  }
+ ],
+ "target_early": {
+  "eligible": 1,
+  "met_by": 0,
+  "met": false
+ },
+ "target_quiet": {
+  "eligible": 1,
+  "met_by": 1,
+  "met": true
+ }
+}

@@ -225,3 +225,29 @@ Woodall WH 2006, *J Qual Technol* 38(2):89–104 ·
 Zhaxi B et al. 2026, <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12839619/> ·
 Jones LA et al. 2001, *Technometrics* 43(2):156–167 (abstract read) ·
 Jones-Farmer LA et al. 2004, *J Qual Technol* 36:95–108 (abstract read).
+
+## 15. White cells: early warning on real data (added 2026-12-31)
+
+Rules, targets and limits were committed in `PROTOCOL_WHITE_CELLS.md` before the test data were opened, and were not
+changed afterwards. One run; output in `experiments/white_cells/results.json`.
+
+| Hospital | Role | Results | Usual → wave (16 Dec–20 Jan) | First alert | Lead before 2024-12-09 | Alerts May–Sep 2025 |
+|---|---|---|---|---|---|---|
+| 1147 | explored | 47,850 | 6.3 % → 8.1 % | 2024-11-25 | 2 weeks | 3 |
+| 1151 | explored | 95,199 | 6.2 % → 8.4 % | 2024-12-02 | 1 week | not measured (one 2025 file set not downloaded) |
+| **1285** | **final test** | 128,515 | 6.8 % → 8.7 % | 2024-12-09 | **0 weeks** | 0 |
+| 1101, 11101, 11121, 6 | final test, **not eligible** | 223,553 | – | – | – | – |
+
+- **Target 1 (early): not met.** Only one of the five test hospitals had data before April 2025, and its alert came in
+  the start week, not before it. The start dates of the other four should have been checked before the protocol was fixed.
+- **Target 2 (quiet): met by the one hospital that could be judged.** That is too little to generalise.
+- EWMA alone and CUSUM alone first signalled in: 1147 both 25 Nov; 1151 EWMA 25 Nov, CUSUM 2 Dec; 1285 both 9 Dec.
+- **Luck:** with no signal at all, 6 % of simulated hospitals (13 % with autocorrelation 0.3) would still have met target 1.
+- **False alarms** (`scripts/false_alarms.py`, synthetic, final limits, usual level estimated from 21 weeks, 52 watched
+  weeks): at least one alert in 27 % of stable years (EWMA alone 32 %, CUSUM alone 32 %), 46 % with autocorrelation 0.3,
+  and 100 % when a yearly season of 1 SD is added.
+- **Season is the main alternative explanation.** White cells are higher in winter–spring in the general US population
+  (NHANES analysis, <https://pubmed.ncbi.nlm.nih.gov/26544180/>). One winter cannot separate season from wave.
+
+What the data support: the weekly share rose in the same weeks as the influenza wave in all three hospitals that have
+autumn 2024 data. What they do not support yet: that the alert reliably comes **before** the registered wave.

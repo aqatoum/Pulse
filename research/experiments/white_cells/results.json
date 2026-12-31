@@ -1,0 +1,166 @@
+{
+ "official_start": "2024-12-09",
+ "hospitals": [
+  {
+   "hospital": "1147",
+   "role": "explored",
+   "tests": 47850,
+   "median_tests_per_week": 594.5,
+   "first_week": "2024-03-04",
+   "last_week": "2025-10-27",
+   "reference_weeks": 18,
+   "early_weeks": 7,
+   "quiet_weeks": 21,
+   "eligible": true,
+   "usual": 6.319255555555555,
+   "sd": 1.0881072401853553,
+   "winter": 8.069666666666668,
+   "first_ewma": "2024-11-25",
+   "first_cusum": "2024-11-25",
+   "first_alert": "2024-11-25",
+   "lead_weeks": 2,
+   "early_ok": true,
+   "alerts": [
+    "2024-11-25",
+    "2025-01-13",
+    "2025-01-27",
+    "2025-02-10",
+    "2025-02-24",
+    "2025-03-31",
+    "2025-04-28",
+    "2025-05-19",
+    "2025-07-21",
+    "2025-09-22"
+   ],
+   "quiet_alerts": 3,
+   "luck": {
+    "0.0": 0.0439,
+    "0.3": 0.1026
+   }
+  },
+  {
+   "hospital": "1151",
+   "role": "explored",
+   "tests": 95199,
+   "median_tests_per_week": 2183.0,
+   "first_week": "2024-02-26",
+   "last_week": "2025-10-27",
+   "reference_weeks": 21,
+   "early_weeks": 10,
+   "quiet_weeks": 0,
+   "eligible": true,
+   "usual": 6.207995238095238,
+   "sd": 0.8258753092787013,
+   "winter": 8.405533333333333,
+   "first_ewma": "2024-11-25",
+   "first_cusum": "2024-12-02",
+   "first_alert": "2024-12-02",
+   "lead_weeks": 1,
+   "early_ok": true,
+   "alerts": [
+    "2024-12-02",
+    "2024-12-16",
+    "2024-12-23",
+    "2025-10-27"
+   ],
+   "quiet_alerts": null,
+   "luck": {
+    "0.0": 0.0584,
+    "0.3": 0.126
+   }
+  },
+  {
+   "hospital": "1101",
+   "role": "test",
+   "tests": 82545,
+   "median_tests_per_week": 3168.0,
+   "first_week": "2025-04-28",
+   "last_week": "2025-10-27",
+   "reference_weeks": 0,
+   "early_weeks": 0,
+   "quiet_weeks": 21,
+   "eligible": false
+  },
+  {
+   "hospital": "1285",
+   "role": "test",
+   "tests": 128515,
+   "median_tests_per_week": 1646.0,
+   "first_week": "2024-02-26",
+   "last_week": "2025-10-27",
+   "reference_weeks": 21,
+   "early_weeks": 10,
+   "quiet_weeks": 17,
+   "eligible": true,
+   "usual": 6.760538095238096,
+   "sd": 0.7965999281171136,
+   "winter": 8.693466666666668,
+   "first_ewma": "2024-12-09",
+   "first_cusum": "2024-12-09",
+   "first_alert": "2024-12-09",
+   "lead_weeks": 0,
+   "early_ok": false,
+   "alerts": [
+    "2024-12-09",
+    "2024-12-23",
+    "2025-01-06",
+    "2025-01-27",
+    "2025-02-03",
+    "2025-02-17",
+    "2025-03-03",
+    "2025-03-24"
+   ],
+   "quiet_alerts": 0,
+   "luck": {
+    "0.0": 0.0584,
+    "0.3": 0.126
+   }
+  },
+  {
+   "hospital": "11101",
+   "role": "test",
+   "tests": 39384,
+   "median_tests_per_week": 1498.0,
+   "first_week": "2025-04-28",
+   "last_week": "2025-10-27",
+   "reference_weeks": 0,
+   "early_weeks": 0,
+   "quiet_weeks": 21,
+   "eligible": false
+  },
+  {
+   "hospital": "11121",
+   "role": "test",
+   "tests": 24234,
+   "median_tests_per_week": 796.0,
+   "first_week": "2025-04-28",
+   "last_week": "2025-10-27",
+   "reference_weeks": 0,
+   "early_weeks": 0,
+   "quiet_weeks": 21,
+   "eligible": false
+  },
+  {
+   "hospital": "6",
+   "role": "test",
+   "tests": 77390,
+   "median_tests_per_week": 2907.0,
+   "first_week": "2025-04-28",
+   "last_week": "2025-10-27",
+   "reference_weeks": 0,
+   "early_weeks": 0,
+   "quiet_weeks": 21,
+   "eligible": false
+  }
+ ],
+ "target_early": {
+  "eligible": 1,
+  "met_by": 0,
+  "met": false
+ },
+ "target_quiet": {
+  "eligible": 1,
+  "met_by": 1,
+  "met": true
+ }
+}
