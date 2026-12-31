@@ -137,3 +137,18 @@ in seasonal data (about 97 %). EWMA, CUSUM, hybrid rules and their settings were
 **The early-warning target was not met:** four of the five test hospitals had no 2024 data, and the alert of the only
 eligible one came in the start week of the wave, not before it. No rule was changed after the result. False-alarm rates
 are in `false_alarms.json` (synthetic data).
+
+---
+
+## 2026-12-31 — Upload page for white-cell files (branch `claude/project-thread-sn7erl`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code.
+- **Directed by:** Ahmad Qatoum, who asked whether the site analyses tests that are added to it, after asking earlier for uploaded tests to be analysed with automatic unit conversion.
+- **Student involvement in this session: none.**
+
+| Item | What the AI did | Provenance now | Human check still needed |
+|---|---|---|---|
+| `pulse_engine/white_file.py`, `pulse_api/app.py`, `tests/test_white_file.py` | File reading, unit conversion, fixed explanation sentences, examples, tests | AI | Convert one value by hand; check the sentences |
+| `pages/try/TryWhite.jsx`, `TryKind.jsx` | Built the page and wrote its Arabic text | AI | **Students rewrite or approve every sentence** |
+
+**Results produced in this session:** none new. The real example gives the same alerts as the final test (checked by a test).

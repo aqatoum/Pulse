@@ -53,3 +53,9 @@
 .tyWhy dt{ font-size:17px; font-weight:700; color:var(--px-brand2); }
 .tyWhy dd{ margin:2px 0 0; font-size:17px; line-height:1.9; color:var(--px-ink2); }
 @media (max-width:640px){ .tyTwo, .tyForm{ grid-template-columns:1fr; } .tyTabs button{ flex:1 1 40%; } }
+.tyKind{ margin-bottom:18px; }
+.ty .tyKind a{ min-height:48px; display:inline-flex; align-items:center; padding:8px 18px; border-radius:12px; border:2px solid var(--px-line2); background:#fff; font-weight:600; color:var(--px-ink); text-decoration:none; }
+.ty .tyKind a[aria-current]{ background:var(--px-brand); border-color:var(--px-brand); color:#fff; }
+.tyAbout{ margin:0 0 16px; padding:12px 16px; border-radius:12px; background:#f5f3ff; font-size:16px; line-height:1.9; }
+.tyLevels{ display:flex; flex-wrap:wrap; gap:4px 18px; margin:10px 0; font-size:15px; }
+.tyLevels i{ display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; margin-inline-end:6px; color:#fff; font-style:normal; font-size:13px; font-weight:700; vertical-align:-3px; }

@@ -12,11 +12,12 @@ import { saveOffline } from "./pages/workspace/browserEngine.js";
 // The detailed analysis pages and the Python engine load only when someone opens them.
 const WorkspacePage = lazy(() => import("./pages/workspace/WorkspacePage.jsx"));
 const HbStory = lazy(() => import("./pages/story/HbStory.jsx"));
+const TryWhite = lazy(() => import("./pages/try/TryWhite.jsx"));
 const TryPage = lazy(() => import("./pages/try/TryPage.jsx"));
 
 const STORY_ONLY = Boolean(import.meta.env.VITE_STORY_ONLY);
-const VIEWS = [["story", "الشرح"], ["try", "جرّب الهيموغلوبين"], ["lab", "للمختصين"]];
-const viewNow = () => ({ "#try": "try", "#lab": "lab" }[window.location.hash] || (window.location.hash.startsWith("#hb") ? "hb" : "story"));
+const VIEWS = [["story", "الشرح"], ["try", "جرّب الفحوصات"], ["lab", "للمختصين"]];
+const viewNow = () => ({ "#try": "try", "#try-hb": "tryHb", "#lab": "lab" }[window.location.hash] || (window.location.hash.startsWith("#hb") ? "hb" : "story"));
 
 // PULSE X (JISETF 2027): the whole interface is Arabic only, with no language switch
 // (team decision, 2026-12-20). The legacy dashboard and methodology pages
@@ -26,7 +27,8 @@ const viewNow = () => ({ "#try": "try", "#lab": "lab" }[window.location.hash] ||
 //
 // Since 2026-12-31 the main subject is early warning from white blood cells. The app opens on
 // five simple screens about it (pages/story/WhiteStory.jsx). Hemoglobin is the second example:
-// #hb is its older seven-screen story. #try is the simple "upload hemoglobin tests and see the curve" page (pages/try).
+// #hb is its older seven-screen story. #try reads white-cell files (pages/try/TryWhite.jsx) and
+// #try-hb reads hemoglobin files (pages/try/TryPage.jsx).
 // The detailed pages (pages/workspace) are at #lab.
 export default function App() {
   const [view, setView] = useState(viewNow);
@@ -67,9 +69,10 @@ export default function App() {
       <main className="pxMain">
         <Suspense fallback={<p>جارٍ فتح الصفحة…</p>}>
           {view === "lab" && <WorkspacePage />}
-          {view === "try" && <TryPage />}
-          {view === "hb" && <HbStory>{!STORY_ONLY && <div className="stLinks"><a className="stTry" href="#try">جرّب بنفسك: ارفع فحوص هيموغلوبين</a></div>}</HbStory>}
-          {view === "story" && <WhiteStory><div className="stLinks"><a className="stTry" href="#hb-idea">مثال ثانٍ: الهيموغلوبين</a></div></WhiteStory>}
+          {view === "try" && <TryWhite />}
+          {view === "tryHb" && <TryPage />}
+          {view === "hb" && <HbStory>{!STORY_ONLY && <div className="stLinks"><a className="stTry" href="#try-hb">جرّب بنفسك: ارفع فحوص هيموغلوبين</a></div>}</HbStory>}
+          {view === "story" && <WhiteStory><div className="stLinks">{!STORY_ONLY && <a className="stTry" href="#try">جرّب بنفسك: ارفع فحوصك</a>}<a className="stTry" href="#hb-idea">مثال ثانٍ: الهيموغلوبين</a></div></WhiteStory>}
         </Suspense>
       </main>
 

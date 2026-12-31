@@ -29,6 +29,7 @@ from pulse_engine.io import (SUPPORTED_EXTENSIONS, identifier_columns, preview, 
 from pulse_engine.config import resolve_config  # noqa: E402
 from pulse_engine.hb import AGE_GROUPS, WHO_SOURCE  # noqa: E402
 from pulse_engine import scenarios as sc  # noqa: E402
+from pulse_engine import white_file as wf  # noqa: E402
 from pulse_engine.pipeline import AnalysisError, _clean, prepare, run_analysis  # noqa: E402
 
 SAMPLES_DIR = ROOT / "samples"
@@ -231,6 +232,61 @@ def export(an_id, fmt):
     disposition = "inline" if fmt == "html" and request.args.get("inline") else "attachment"
     return Response(fn(result), mimetype=mime,
                     headers={"Content-Disposition": f'{disposition}; filename="{name}"'})
+
+
+# --- white cells (main subject): weekly share of results above 10, three levels
+
+def _white_register(data: bytes, filename: str, reference=None):
+    df = read_table(data, filename)
+    personal = identifier_columns(list(df.columns))
+    if personal:
+        raise ValueError("Identifying columns are not allowed: " + ", ".join(personal))
+    ds_id = uuid.uuid4().hex[:12]
+    DATASETS.put(ds_id, {"df": df, "meta": {"dataset_id": ds_id, "filename": filename}})
+    m = wf.suggest(df)
+    return {"ok": True, "dataset_id": ds_id, "filename": filename, "columns": list(df.columns),
+            "mapping": m, "min_tests": wf.MIN_TESTS, **_clean(wf.run(df, m, reference))}
+
+
+@app.get("/engine/white")
+def white_examples():
+    return jsonify({"ok": True, "examples": [{"key": k, "name": v[0], "about": v[1]}
+                                             for k, v in wf.EXAMPLES.items()]})
+
+
+@app.post("/engine/white/files")
+def white_upload():
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        return _err("No file received (form field 'file')")
+    if not f.filename.lower().endswith(SUPPORTED_EXTENSIONS):
+        return _err("Unsupported file type. Use .csv or .xlsx")
+    try:
+        return jsonify(_white_register(f.read(), f.filename))
+    except ValueError as err:
+        return _err(str(err))
+
+
+@app.route("/engine/white/examples/<key>", methods=["GET", "POST"])
+def white_example(key):
+    draw = request.args.get("draw", 1, type=int)
+    if key not in wf.EXAMPLES or not 1 <= draw <= 1000:
+        return _err("Unknown sample", 404)
+    data, name = wf.example_csv(key, draw), f"white_cells_{key}.csv"
+    if request.method == "GET":
+        return Response(data, mimetype="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return jsonify(_white_register(data, name, wf.REAL_REFERENCE if key.startswith("real_") else None))
+
+
+@app.post("/engine/white/files/<ds_id>")
+def white_run(ds_id):
+    ds = DATASETS.get(ds_id)
+    if ds is None:
+        return _err("Dataset not found. Please upload it again.", 404)
+    body = request.get_json(force=True, silent=True) or {}
+    min_tests = body.get("min_tests") if body.get("min_tests") in (50, 100, 200) else wf.MIN_TESTS
+    return jsonify({"ok": True, **_clean(wf.run(ds["df"], body.get("mapping") or {}, body.get("reference"), min_tests))})
 
 
 @app.errorhandler(413)

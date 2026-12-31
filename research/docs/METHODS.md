@@ -251,3 +251,15 @@ changed afterwards. One run; output in `experiments/white_cells/results.json`.
 
 What the data support: the weekly share rose in the same weeks as the influenza wave in all three hospitals that have
 autumn 2024 data. What they do not support yet: that the alert reliably comes **before** the registered wave.
+
+### 15.1 White-cell files uploaded by a user (`pulse_engine/white_file.py`)
+
+- Individual results (date, value, unit) or weekly counts (results, results above 10 ×10⁹/L). Same marker, limits and three levels as above.
+- Units: 10⁹/L, 10³/µL and K/µL are equal; cells/µL and /mm³ are divided by 1000. Order: unit column, column title, then the
+  median (3–30 or 3,000–30,000). Anything else is asked, never guessed. Every conversion is shown.
+- Usual period: the first 21 usable weeks when at least 29 exist, otherwise the first 12. The user can change it. This default
+  is a convenience, not part of the protocol: only the user knows which months were quiet.
+- A week needs 200 results; 100 or 50 can be chosen, with a warning.
+- Repeated results of one person cannot be removed, because files with patient identifiers are refused.
+- Examples: the weekly totals of hospitals 1285 and 1151, and three synthetic files (project seed, first draw shown).
+  The first "nothing changes" draw contains one false alert and is shown as it came out.

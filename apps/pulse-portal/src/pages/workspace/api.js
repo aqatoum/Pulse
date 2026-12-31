@@ -66,6 +66,14 @@ export const engine = {
     call(`/datasets/${datasetId}/validate`, json({ mapping, config })),
   analyse: (datasetId, mapping, config) =>
     call("/analyses", json({ dataset_id: datasetId, mapping, config })),
+  whiteExamples: () => call("/white"),
+  whiteExample: (key, draw) => call(`/white/examples/${key}?draw=${draw}`, { method: "POST" }),
+  whiteUpload: (file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call("/white/files", { method: "POST", body: fd });
+  },
+  whiteRun: (id, options) => call(`/white/files/${id}`, json(options)),
   exportFile: (analysisId, fmt) => engine.file(`/analyses/${analysisId}/export/${fmt}`),
   // One-link version: there is no server address to link to, so make the file here.
   file: async (path) => {
