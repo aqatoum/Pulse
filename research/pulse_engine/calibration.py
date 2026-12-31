@@ -86,11 +86,16 @@ def cusum_scores(z: np.ndarray, k: float, direction: str = "both") -> np.ndarray
 
 def run_lengths(running_max: np.ndarray, threshold: float) -> np.ndarray:
     """First period (1-based) with score > threshold; T when never (censored)."""
-    hit = running_max > threshold
-    T = running_max.shape[1]
-    first = hit.argmax(axis=1) + 1
-    first[~hit[:, -1]] = T
-    return first
+    # Each row never decreases, so a binary search per row gives the exact first crossing.
+    R, T = running_max.shape
+    rows = np.arange(R)
+    lo, hi = np.zeros(R, dtype=int), np.full(R, T - 1)
+    while (lo < hi).any():
+        mid = (lo + hi) // 2
+        over = running_max[rows, mid] > threshold
+        hi = np.where(over, mid, hi)
+        lo = np.where(over, lo, np.minimum(mid + 1, hi))
+    return lo + 1
 
 
 def arl(rl: np.ndarray, T: int) -> dict:
@@ -99,11 +104,18 @@ def arl(rl: np.ndarray, T: int) -> dict:
 
 
 def solve_threshold(running_max: np.ndarray, target: float, lo: float = 0.0,
-                    hi: float = 50.0, iters: int = 40) -> float:
-    """Smallest threshold whose ARL reaches the target (ARL is non-decreasing)."""
+                    hi: float = 50.0, iters: int = 40, seen: dict | None = None) -> float:
+    """Smallest threshold whose ARL reaches the target (ARL is non-decreasing).
+
+    ``seen`` remembers ARLs between calls on the same matrix: repeated searches start with
+    the same midpoints. It changes the speed only, not the result.
+    """
+    seen = {} if seen is None else seen
     for _ in range(iters):
         mid = (lo + hi) / 2
-        if run_lengths(running_max, mid).mean() < target:
+        if mid not in seen:
+            seen[mid] = run_lengths(running_max, mid).mean()
+        if seen[mid] < target:
             lo = mid
         else:
             hi = mid
@@ -116,11 +128,12 @@ def calibrate_from_z(z: np.ndarray, target_arl: float, lam: float, k: float,
     T = z.shape[1]
     me = np.maximum.accumulate(ewma_scores(z, lam, exact_limits, direction), axis=1)
     mc = np.maximum.accumulate(cusum_scores(z, k, direction), axis=1)
-    L = solve_threshold(me, target_arl)
-    h = solve_threshold(mc, target_arl)
+    seen_e, seen_c = {}, {}
+    L = solve_threshold(me, target_arl, seen=seen_e)
+    h = solve_threshold(mc, target_arl, seen=seen_c)
 
     def hybrid_arl(A):
-        LA, hA = solve_threshold(me, A), solve_threshold(mc, A)
+        LA, hA = solve_threshold(me, A, seen=seen_e), solve_threshold(mc, A, seen=seen_c)
         rl = np.minimum(run_lengths(me, LA), run_lengths(mc, hA))
         return rl.mean(), LA, hA
 

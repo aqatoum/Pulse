@@ -47,7 +47,7 @@
 .stMove button{ min-width:130px; min-height:52px; border-radius:14px; border:2px solid var(--px-brand); background:var(--px-brand); color:#fff; font-size:18px; font-weight:700; }
 .stMove .ghost{ background:#fff; color:var(--px-brand2); }
 .stMove button:disabled{ visibility:hidden; }
-.stLab{ align-self:center; border:0; background:none; padding:10px; min-height:44px; font-size:15px; color:var(--px-brand2); text-decoration:underline; }
+.stTry{ align-self:center; border:2px solid var(--px-line2); border-radius:14px; background:#fff; padding:10px 22px; min-height:52px; font-size:17px; font-weight:600; color:var(--px-brand2); }
 @media (max-width:640px){
   .stTwo{ grid-template-columns:1fr; }
   .stNav span{ display:none; }

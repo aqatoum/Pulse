@@ -11,6 +11,11 @@
 .pxLogo{ width:42px; height:42px; border-radius:12px; display:grid; place-items:center; color:#fff; font-weight:700; font-size:20px; background:linear-gradient(135deg,var(--px-brand),var(--px-accent)); letter-spacing:-.5px; }
 .pxBrandName{ font-size:19px; font-weight:700; letter-spacing:.3px; direction:ltr; text-align:right; }
 .pxBrandSub{ font-size:12.5px; color:var(--px-muted); }
+.pxViews{ display:flex; gap:4px; }
+.pxViews a{ padding:10px 14px; border-radius:10px; font-size:15px; font-weight:600; color:var(--px-ink2); text-decoration:none; white-space:nowrap; }
+.pxViews a:hover{ background:var(--px-soft); }
+.pxViews a[aria-current]{ background:var(--px-brandSoft); color:var(--px-brand2); }
+@media (max-width:640px){ .pxTop{ flex-wrap:wrap; gap:6px; } .pxViews{ width:100%; justify-content:space-between; } .pxViews a{ padding:10px 8px; } }
 .pxTopBadge{ font-size:12px; color:var(--px-brand2); background:var(--px-brandSoft); border-radius:999px; padding:5px 12px; font-weight:600; white-space:nowrap; }
 .pxMain{ width:100%; max-width:1240px; margin:0 auto; padding:20px clamp(14px,3vw,28px) 40px; flex:1; }
 .pxFoot{ display:flex; justify-content:center; gap:10px; flex-wrap:wrap; padding:14px; font-size:12.5px; color:var(--px-muted); border-top:1px solid var(--px-line); background:#fff; }

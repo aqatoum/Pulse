@@ -117,7 +117,8 @@ def hybrid_or_rule(z, lam: float, L: float, k: float, h: float, direction: str =
     in-control ARL as EWMA and CUSUM alone (calibration.py).
 
     Returns, per period, the two scores divided by their limits ("fraction of
-    limit": a signal means a value above 1), the alarm, and which part fired.
+    limit": a signal means a value above 1), the alarm, which part fired, and the
+    direction of the signal (+1 up, -1 down, 0 no signal).
     """
     _check_direction(direction)
     z = np.asarray(z, dtype=float)
@@ -126,6 +127,7 @@ def hybrid_or_rule(z, lam: float, L: float, k: float, h: float, direction: str =
     cu_ratio = np.full(T, np.nan)
     alarm = np.zeros(T, dtype=bool)
     source = np.full(T, "", dtype=object)
+    side = np.zeros(T, dtype=int)
     e, i, cp, cm = 0.0, 0, 0.0, 0.0
     for t in range(T):
         if not math.isfinite(z[t]):
@@ -143,6 +145,10 @@ def hybrid_or_rule(z, lam: float, L: float, k: float, h: float, direction: str =
         a_e, a_c = es > L, cs > h
         alarm[t] = a_e or a_c
         source[t] = "both" if (a_e and a_c) else "ewma" if a_e else "cusum" if a_c else ""
+        if alarm[t]:
+            up = s > 0 if a_e else cp > cm
+            side[t] = {"up": 1, "down": -1}.get(direction, 1 if up else -1)
         if alarm[t] and reset_after_alarm:
             e, i, cp, cm = 0.0, 0, 0.0, 0.0
-    return {"ewma_ratio": ew_ratio, "cusum_ratio": cu_ratio, "alarm": alarm, "source": source}
+    return {"ewma_ratio": ew_ratio, "cusum_ratio": cu_ratio, "alarm": alarm, "source": source,
+            "direction": side}

@@ -24,9 +24,11 @@ if str(ROOT) not in sys.path:
 from pulse_engine import ENGINE_VERSION  # noqa: E402
 from pulse_engine.config import DEFAULT_CONFIG, PROVISIONAL_NOTES  # noqa: E402
 from pulse_engine.export import EXPORTERS  # noqa: E402
-from pulse_engine.io import SUPPORTED_EXTENSIONS, preview, read_table, sha256, suggest_mapping  # noqa: E402
+from pulse_engine.io import (SUPPORTED_EXTENSIONS, identifier_columns, preview, read_table,  # noqa: E402
+                             refine_mapping, sha256, suggest_mapping)
 from pulse_engine.config import resolve_config  # noqa: E402
 from pulse_engine.hb import AGE_GROUPS, WHO_SOURCE  # noqa: E402
+from pulse_engine import scenarios as sc  # noqa: E402
 from pulse_engine.pipeline import AnalysisError, _clean, prepare, run_analysis  # noqa: E402
 
 SAMPLES_DIR = ROOT / "samples"
@@ -68,13 +70,16 @@ def _err(message, status=400, **extra):
 
 def _register(data: bytes, filename: str, synthetic_sample: bool = False):
     df = read_table(data, filename)
+    personal = identifier_columns(list(df.columns))
+    if personal:
+        raise ValueError("Identifying columns are not allowed: " + ", ".join(personal))
     ds_id = uuid.uuid4().hex[:12]
     meta = {"dataset_id": ds_id, "filename": filename, "sha256": sha256(data),
             "n_rows": int(len(df)), "columns": list(df.columns),
             "synthetic_sample": synthetic_sample}
     DATASETS.put(ds_id, {"df": df, "meta": meta})
     return {"ok": True, **meta, "preview": preview(df),
-            "suggested_mapping": suggest_mapping(list(df.columns))}
+            "suggested_mapping": refine_mapping(df, suggest_mapping(list(df.columns)))}
 
 
 @app.get("/engine/health")
@@ -100,6 +105,42 @@ def load_sample(name):
     if name not in SAMPLES or not (SAMPLES_DIR / name).exists():
         return _err("Unknown sample", 404)
     return jsonify(_register((SAMPLES_DIR / name).read_bytes(), name, synthetic_sample=True))
+
+
+@app.get("/engine/scenarios")
+def scenario_list():
+    """The ten synthetic test scenarios and the saved results of repeating each one."""
+    import json as _json
+    f = ROOT / "experiments" / "scenarios" / "results.json"
+    return jsonify({"ok": True, "onset_date": sc.ONSET_DATE, "scenarios": [
+        {"key": k, "name": v[0], "added": v[1], "expected": v[2], "real_change": v[3],
+         "direction": v[4], "window": sc.WINDOW.get(k, sc.WEEKS)}
+        for k, v in sc.SCENARIOS.items()],
+        "repeated": _json.loads(f.read_text(encoding="utf-8")) if f.exists() else None})
+
+
+def _scenario_csv(key):
+    draw = request.args.get("draw", 1, type=int)
+    if key not in sc.SCENARIOS or not 1 <= draw <= 1000:
+        return None, None
+    return sc.records(key, draw).to_csv(index=False).encode(), f"synthetic_{key}_{draw}.csv"
+
+
+@app.post("/engine/scenarios/<key>")
+def load_scenario(key):
+    data, name = _scenario_csv(key)
+    if data is None:
+        return _err("Unknown sample", 404)
+    return jsonify(_register(data, name, synthetic_sample=True))
+
+
+@app.get("/engine/scenarios/<key>/file")
+def scenario_file(key):
+    data, name = _scenario_csv(key)
+    if data is None:
+        return _err("Unknown sample", 404)
+    return Response(data, mimetype="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @app.post("/engine/datasets")

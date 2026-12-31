@@ -8,7 +8,7 @@ import {
   AgeBars, AlarmTimeline, BaselineChart, CusumChart, EwmaChart, HybridChart, TrendChart,
 } from "./charts.jsx";
 import {
-  COLORS, METHOD, PAGES, SEVERITY, TEAM, arMessage, num, pct, periodWord, periodsWord, reasonAr, whoReasonAr,
+  COLORS, METHOD, PAGES, SEVERITY, SUPERVISOR, TEAM, arMessage, num, pct, periodWord, periodsWord, reasonAr, whoReasonAr,
 } from "./text.js";
 import "./workspace.css";
 
@@ -181,8 +181,8 @@ function OverviewPage({ go, health, starting }) {
               </div>
             ))}
             <div className="pxMember supervisor">
-              <span className="pxAvatar">م</span>
-              <span>بإشراف مشرف تربوي</span>
+              <span className="pxAvatar">{SUPERVISOR.slice(0, 1)}</span>
+              <span>المشرف: {SUPERVISOR}</span>
             </div>
           </div>
           <p className="pxSmall pxMuted">
@@ -264,6 +264,8 @@ function UploadPage({ samples, dataset, mapping, setMapping, onFile, onSample, o
                   <option value="">—</option>
                   <option value="g/dL">g/dL</option>
                   <option value="g/L">g/L</option>
+                  <option value="mmol/L (Fe)">mmol/L (Fe)</option>
+                  <option value="mmol/L (Hb4)">mmol/L (Hb4)</option>
                 </select>
               </Field>
               <Field label="اسم الفحص" hint="تُستبعد الصفوف التي ليست Hb">

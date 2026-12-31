@@ -1,0 +1,55 @@
+/* "Try it" page. Uses the tokens of .pxShell and the cards of story.css. */
+.ty h2{ margin:26px 0 10px; font-size:21px; }
+.ty select{ font:inherit; font-size:16px; min-height:46px; padding:6px 10px; border:1px solid var(--px-line2); border-radius:10px; background:#fff; color:var(--px-ink); width:100%; min-width:0; }
+.ty select:focus-visible, .ty summary:focus-visible{ outline:3px solid var(--px-brand); outline-offset:2px; }
+.ty a{ color:var(--px-brand2); }
+.tyP{ margin:10px 0; font-size:16px; line-height:1.9; color:var(--px-ink2); }
+.tyBad{ color:var(--px-bad); font-size:16px; line-height:1.8; margin:10px 0; }
+.tyWait{ font-size:17px; color:#854d0e; }
+.tyOut{ display:flex; flex-direction:column; gap:16px; scroll-margin-top:90px; }
+.tyOut:empty{ display:none; }
+.tyTwo{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
+.tyTwo h2{ margin-top:0; }
+.tyDrop{ width:100%; min-height:140px; border:2px dashed var(--px-line2); border-radius:16px; background:var(--px-soft); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--px-muted); }
+.tyDrop b{ font-size:18px; color:var(--px-ink); }
+.tyDrop:hover:not(:disabled), .tyDrop.drag{ border-color:var(--px-brand); background:#f0fdfa; }
+.tyDrop:disabled{ opacity:.55; }
+.tyCases{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.tyCases button, .tyTabs button, .tyActions button{ min-height:48px; padding:8px 14px; border-radius:12px; border:2px solid var(--px-line2); background:#fff; font-size:16px; font-weight:600; color:var(--px-ink); }
+.tyCases button:hover, .tyTabs button:hover, .tyActions button:hover{ border-color:var(--px-brand); }
+.tyCases button[aria-pressed=true], .tyTabs button[aria-pressed=true]{ background:var(--px-brand); border-color:var(--px-brand); color:#fff; }
+.tyFormat{ font-size:16px; line-height:1.9; color:var(--px-ink2); }
+.tyFormat summary{ min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:600; color:var(--px-brand2); text-decoration:underline; }
+.tyFormat ul{ padding-inline-start:20px; margin:10px 0 0; }
+.tyScroll{ overflow-x:auto; }
+.tyScroll table{ width:100%; border-collapse:collapse; margin:14px 0; font-size:16px; }
+.tyScroll caption{ text-align:start; font-weight:600; padding:8px 0; line-height:1.7; }
+.tyScroll th, .tyScroll td{ padding:9px 10px; border-bottom:1px solid var(--px-line); text-align:start; font-variant-numeric:tabular-nums; }
+.tyScroll thead th{ font-size:14px; color:var(--px-muted); }
+.tyScroll tbody th{ font-weight:600; }
+.tyScroll [dir=ltr] th, .tyScroll [dir=ltr] td{ text-align:left; font-size:14px; }
+.tyScroll td small{ display:block; font-size:13px; color:var(--px-muted); }
+.tyForm{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 24px; margin:18px 0; }
+.tyForm label{ display:flex; flex-direction:column; gap:6px; font-size:16px; }
+.tyForm small{ font-size:14px; line-height:1.7; color:var(--px-muted); }
+.tyForm small.tyBad{ color:var(--px-bad); margin:0; }
+.tyConvert{ margin:10px 0; padding:12px 16px; border-radius:12px; background:var(--px-brandSoft); font-size:16px; line-height:1.9; }
+.tyVerdict{ display:flex; gap:16px; align-items:flex-start; padding:18px; border-radius:16px; margin-bottom:18px; }
+.tyVerdict > span{ flex:none; width:48px; height:48px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:26px; font-weight:700; }
+.tyVerdict h1{ font-size:clamp(22px,3.4vw,30px); margin:0 0 4px; }
+.tyVerdict p{ margin:0; font-size:17px; line-height:1.8; color:var(--px-ink2); }
+.tyVerdict.ok{ background:#ecfdf5; } .tyVerdict.ok > span{ background:#15803d; }
+.tyVerdict.wait{ background:#fefce8; } .tyVerdict.wait > span{ background:#a16207; }
+.tyVerdict.bad{ background:#fef2f2; } .tyVerdict.bad > span{ background:#b91c1c; }
+.tyTabs, .tyActions{ display:flex; flex-wrap:wrap; gap:8px; }
+.tyActions{ margin-top:22px; }
+.tyLegend{ display:flex; flex-wrap:wrap; gap:4px 18px; margin-bottom:8px; font-size:15px; color:var(--px-ink2); }
+.tyLegend i{ display:inline-block; width:14px; height:14px; border-radius:4px; margin-inline-end:6px; vertical-align:-2px; }
+.tyRead{ min-height:28px; margin:6px 0 0; font-size:15px; color:var(--px-muted); }
+.tyTruth{ margin:22px 0; padding:4px 18px 10px; border-radius:16px; background:#f5f3ff; }
+.tyTruth h2{ margin-top:14px; }
+.tyTruth p{ margin:6px 0; font-size:17px; line-height:1.9; }
+.tyWhy{ margin:0; display:grid; gap:14px; }
+.tyWhy dt{ font-size:17px; font-weight:700; color:var(--px-brand2); }
+.tyWhy dd{ margin:2px 0 0; font-size:17px; line-height:1.9; color:var(--px-ink2); }
+@media (max-width:640px){ .tyTwo, .tyForm{ grid-template-columns:1fr; } .tyTabs button{ flex:1 1 40%; } }

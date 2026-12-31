@@ -36,17 +36,38 @@ WHO_SOURCE = {
 
 # ---------------------------------------------------------------- units
 # Canonical unit inside the engine: g/L (the unit WHO uses).
-UNIT_FACTORS_TO_G_L = {"g/l": 1.0, "g/dl": 10.0}
+# mmol/L exists in two forms that differ by a factor of 4: amount of haem iron / single
+# chains, "Hb(Fe)" (16 114.5 g/mol, the usual laboratory form, about 7-12 in adults), and
+# amount of whole molecules, "Hb4" (64 458 g/mol, about 2-3). Molar masses: BIPM CCQM-P201
+# report. The two forms are confused in print (Lodemann et al. 2010, Ann Hematol 89:209),
+# so the file or the user must say which one is meant.
+MMOL_FE, MMOL_HB4 = "mmol/L (Fe)", "mmol/L (Hb4)"
+UNIT_FACTORS_TO_G_L = {"g/l": 1.0, "g/dl": 10.0, "mmol/l (fe)": 16.1145, "mmol/l (hb4)": 64.458}
 UNIT_ALIASES = {
     "g/l": "g/L", "gl": "g/L", "g per l": "g/L", "غ/ل": "g/L", "غم/لتر": "g/L",
     "g/dl": "g/dL", "gdl": "g/dL", "g%": "g/dL", "g/100ml": "g/dL", "غ/دل": "g/dL",
-    "غم/دسل": "g/dL",
+    "غم/دسل": "g/dL", "gm/dl": "g/dL", "gm/l": "g/L", "غم/دل": "g/dL", "غم/ل": "g/L",
+    "غرام/لتر": "g/L", "غرام/ديسيلتر": "g/dL",
+    "mmol/l": "mmol/L", "mmoll": "mmol/L", "مليمول/لتر": "mmol/L",      # form not stated
+    "mmol/l(fe)": MMOL_FE, "mmol/lfe": MMOL_FE, "mmol/lhb(fe)": MMOL_FE,
+    "mmol/l(hb4)": MMOL_HB4, "mmol/lhb4": MMOL_HB4,
 }
-SUPPORTED_UNITS = ("g/dL", "g/L")
+SUPPORTED_UNITS = ("g/dL", "g/L", MMOL_FE, MMOL_HB4)
+
+
+_LATIN = str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789.")
+
+
+def latin(v):
+    """Arabic digits and decimal mark -> Latin ("١٣٫٥" -> "13.5"). Other values unchanged."""
+    return v.translate(_LATIN) if isinstance(v, str) else v
 
 
 def normalise_unit(raw) -> str | None:
-    """Return 'g/dL', 'g/L', or None when the unit is missing or not supported."""
+    """Return the unit name, or None when it is missing or not supported.
+
+    A plain "mmol/L" stays "mmol/L": its form (Fe or Hb4) must still be chosen.
+    """
     if raw is None or (isinstance(raw, float) and math.isnan(raw)):
         return None
     key = re.sub(r"\s+", "", str(raw).strip().lower())
@@ -54,7 +75,7 @@ def normalise_unit(raw) -> str | None:
 
 
 def convert(values, from_unit: str, to_unit: str):
-    """Convert Hb concentration between g/dL and g/L (1 g/dL = 10 g/L)."""
+    """Convert Hb concentration between supported units (1 g/dL = 10 g/L)."""
     f = UNIT_FACTORS_TO_G_L[from_unit.lower()] / UNIT_FACTORS_TO_G_L[to_unit.lower()]
     return np.asarray(values, dtype=float) * f
 
@@ -68,6 +89,10 @@ def magnitude_mismatch(values_g_l, declared_unit: str):
     """
     v = np.asarray(values_g_l, dtype=float)
     as_written = v / UNIT_FACTORS_TO_G_L[declared_unit.lower()]
+    if declared_unit == MMOL_FE:
+        return (as_written < 1.5) | (as_written > 18)
+    if declared_unit == MMOL_HB4:
+        return as_written > 5
     if declared_unit == "g/L":
         return as_written < 30
     return as_written > 30
