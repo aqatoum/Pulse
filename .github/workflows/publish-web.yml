@@ -1,4 +1,4 @@
-# Publishes PULSE X as one public link: https://aqatoum.github.io/pulse/
+# Publishes PULSE X as one public link: https://aqatoum.github.io/Pulse/
 # Needs one setting, once: Settings > Pages > Source = "GitHub Actions".
 name: Publish PULSE X link
 

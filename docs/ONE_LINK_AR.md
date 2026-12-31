@@ -1,6 +1,6 @@
 # تشغيل PULSE X من رابط واحد
 
-الرابط بعد النشر: <https://aqatoum.github.io/pulse/>
+الرابط بعد النشر: <https://aqatoum.github.io/Pulse/>
 
 يفتح على الحاسوب أو الهاتف دون تثبيت أي شيء، والاستضافة مجانية على GitHub Pages.
 
