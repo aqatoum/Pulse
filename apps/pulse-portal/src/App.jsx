@@ -1,119 +1,44 @@
-import React, { useEffect, useMemo, useState } from "react";
-import SurveillanceDashboard from "./pages/SurveillanceDashboard.jsx";
-import MethodologyPage from "./pages/MethodologyPage.jsx";
+import React, { useEffect } from "react";
+import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
+import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
+import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
+import "@fontsource/ibm-plex-sans-arabic/latin-400.css";
+import "@fontsource/ibm-plex-sans-arabic/latin-600.css";
+import "@fontsource/ibm-plex-sans-arabic/latin-700.css";
+import WorkspacePage from "./pages/workspace/WorkspacePage.jsx";
 
-const TXT = {
-  ar: {
-    portal: "بوابة PULSE",
-    sub: "Population Laboratory Surveillance Engine",
-    dashboard: "لوحة المراقبة",
-    methodology: "المنهجية",
-    lang: "English",
-    mvp: "MVP",
-    footer: "تحليلات داعمة للقرار (وليست تشخيصًا فرديًا)",
-  },
-  en: {
-    portal: "PULSE Portal",
-    sub: "Population Laboratory Surveillance Engine",
-    dashboard: "Dashboard",
-    methodology: "Methodology",
-    lang: "العربية",
-    mvp: "MVP",
-    footer: "Decision-support analytics (not individual diagnosis)",
-  },
-};
-
-const LANG_STORAGE_KEY = "pulse_lang";
-
+// PULSE X (JISETF 2027): the whole interface is Arabic only, with no language switch
+// (team decision, 2026-12-20). The legacy dashboard and methodology pages
+// (pages/SurveillanceDashboard.jsx, pages/MethodologyPage.jsx, Node API) are kept in
+// the repository unchanged but are no longer shown, because they are not part of the
+// Hb-only PULSE X scope.
 export default function App() {
-  // ✅ Production base URL (from .env.production build)
-  const API_BASE_URL =
-    (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
-
-  // ✅ Fail-fast (better than silent localhost fallbacks)
-  if (!API_BASE_URL) {
-    console.error(
-      "❌ VITE_API_BASE_URL is missing. Add it to apps/pulse-portal/.env.production then rebuild & redeploy."
-    );
-  }
-
-  // اللغة
-  const [lang, setLang] = useState(() => {
-    const saved = localStorage.getItem(LANG_STORAGE_KEY);
-    return saved === "en" || saved === "ar" ? saved : "ar";
-  });
-
-  const isRTL = lang === "ar";
-  const t = useMemo(() => TXT[lang] || TXT.en, [lang]);
-
-  const [page, setPage] = useState("dashboard"); // dashboard | methodology
-
-  function toggleLang() {
-    setLang((p) => (p === "ar" ? "en" : "ar"));
-  }
-
-  // ضبط الاتجاه واللغة على مستوى الصفحة
   useEffect(() => {
-    localStorage.setItem(LANG_STORAGE_KEY, lang);
-    document.documentElement.setAttribute("lang", lang);
-    document.documentElement.setAttribute("dir", isRTL ? "rtl" : "ltr");
-  }, [lang, isRTL]);
+    document.documentElement.setAttribute("lang", "ar");
+    document.documentElement.setAttribute("dir", "rtl");
+  }, []);
 
   return (
-    <div className="app" dir={isRTL ? "rtl" : "ltr"}>
-      {/* ===== Top Bar ===== */}
-      <header className="topbar">
-        <div className="brand">
-          <div className="logo">P</div>
+    <div className="pxShell" dir="rtl">
+      <header className="pxTop">
+        <div className="pxBrand">
+          <div className="pxLogo">X</div>
           <div>
-            <div className="brandTitle">{t.portal}</div>
-            <div className="brandSub">{t.sub}</div>
+            <div className="pxBrandName">PULSE X</div>
+            <div className="pxBrandSub">إنذار مبكر إحصائي لمتوسطات الهيموغلوبين في المجتمع</div>
           </div>
         </div>
-
-        <div className="topbarRight">
-          <button
-            className={`chipBtn ${page === "dashboard" ? "chipBtnOn" : ""}`}
-            onClick={() => setPage("dashboard")}
-          >
-            {t.dashboard}
-          </button>
-
-          <button
-            className={`chipBtn ${page === "methodology" ? "chipBtnOn" : ""}`}
-            onClick={() => setPage("methodology")}
-          >
-            {t.methodology}
-          </button>
-
-          {/* زر اللغة */}
-          <button
-            className="primaryBtn"
-            onClick={toggleLang}
-            aria-label="Global language toggle"
-          >
-            {t.lang}
-          </button>
-
-          <span className="badge">{t.mvp}</span>
-        </div>
+        <span className="pxTopBadge">JISETF 2027 · نموذج بحثي تعليمي</span>
       </header>
 
-      {/* ===== Main ===== */}
-      <main className="container">
-        {page === "dashboard" ? (
-          // ✅ pass base URL string (correct)
-          <SurveillanceDashboard lang={lang} apiBase={API_BASE_URL} />
-        ) : (
-          <MethodologyPage lang={lang} />
-        )}
+      <main className="pxMain">
+        <WorkspacePage />
       </main>
 
-      {/* ===== Footer ===== */}
-      <footer className="footer">
-        <span>© {new Date().getFullYear()} PULSE</span>
-        <span className="dot">•</span>
-        <span>{t.footer}</span>
+      <footer className="pxFoot">
+        <span>PULSE X © {new Date().getFullYear()}</span>
+        <span>•</span>
+        <span>يرصد متوسطات المجموعات فقط، ولا يشخّص الأفراد ولا يوصي بعلاج</span>
       </footer>
     </div>
   );

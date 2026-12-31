@@ -9,7 +9,9 @@
     "build": "npm run build:api && npm run build:portal",
     "build:api": "npm --prefix apps/pulse-api run build",
     "build:portal": "npm --prefix apps/pulse-portal run build",
-    "start": "npm --prefix apps/pulse-api run start"
+    "start": "npm --prefix apps/pulse-api run start",
+    "dev:engine": "cd research && python -m pulse_api.app",
+    "test:engine": "cd research && python -m pytest -q"
   },
   "devDependencies": {
     "concurrently": "^9.0.0"
