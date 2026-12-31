@@ -273,6 +273,13 @@ autumn 2024 data. What they do not support yet: that the alert reliably comes **
   illustrates the rule and is not evidence. Other draws are shown as they come out.
 - Blank results, unreadable dates and impossible values are left out; the number and the reason are always shown.
 
+- Example with three votes on real data (added 2026-12-31): Klinikum Lippe, Germany (doi 10.5281/zenodo.15674541, CC BY 4.0), weekly totals in
+  `experiments/white_cells/weekly_lippe.csv`, prepared in another project thread. 172 weeks; with the default of 156 usual weeks all 16
+  watched weeks are normal. **With the first 21 weeks as usual level instead, 7 of 151 weeks are alerts and 6 are watch**, so the calm result
+  depends on the long baseline. The three strongest are 52 weeks apart, when tests fall by about 30 %; a yearly holiday is a possible reason, not
+  proven. The source moved its dates by an unknown amount; Saturday and Sunday were inferred from the two quiet days. The site shows week
+  numbers only and compares them with no season or wave. Hospital patients, usual share 24 %: not a community.
+
 ### 15.2 Third vote: Farrington (added 2026-12-31, after the final test)
 
 - **Method.** `pulse_engine/farrington.py`: quasi-Poisson log-linear model (Farrington et al. 1996, *J R Stat Soc A* 159:547–563) on
@@ -284,7 +291,7 @@ autumn 2024 data. What they do not support yet: that the alert reliably comes **
   Fixed before the simulation below was run; not changed afterwards.
 - **Check.** Limits equal those of `algo.farrington` (R package surveillance 1.22.1) to five digits on simulated counts with
   constant size, with and without trend (`tests/test_farrington.py`). The offset has its own test, not a comparison with R.
-- **When it votes.** Only with at least 4 usable weeks out of 7 in each of three past years. The real files are shorter than two
+- **When it votes.** Only with at least 4 usable weeks out of 7 in each of three past years. The Chinese files are shorter than two
   years, so there it never votes and **the results of the final test are unchanged**.
 - **Restart.** EWMA and CUSUM start again after any alert (two votes). Farrington has no memory.
 - **Usual level of long files.** A file with more than three years learns from its first 156 weeks, so every season is included.

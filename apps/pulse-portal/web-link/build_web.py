@@ -84,7 +84,7 @@ def engine_zip(target: Path) -> None:
     files = [*research.glob("pulse_engine/*.py"), *research.glob("pulse_api/*.py"),
              *research.glob("samples/*"), *research.glob("experiments/main/*"),
              research / "experiments" / "scenarios" / "results.json",
-             *(research / "experiments" / "white_cells" / f"weekly_{h}.csv" for h in ("1151", "1285"))]
+             *(research / "experiments" / "white_cells" / f"weekly_{h}.csv" for h in ("1151", "1285", "lippe"))]
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(files):
             # Fixed date: the same engine always gives the same file and runtime folder name.

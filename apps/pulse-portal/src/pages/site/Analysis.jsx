@@ -4,11 +4,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { engine, IN_BROWSER } from "../workspace/api.js";
 import { arMessage } from "../workspace/text.js";
 import story from "../story/white_story.json";
-import { Badge, LEVELS, LTR, METHODS, count, day, month, per1000, weekText, weeksCount } from "./bits.jsx";
+import { Badge, LEVELS, LTR, METHODS, count, day, month, per1000, weekNo, weekText, weeksCount } from "./bits.jsx";
 
 /* ---------------------------------------------------------------- the curve */
 
-function Curve({ result, at, setAt }) {
+function Curve({ result, at, setAt, shifted }) {
   const all = result.series;
   const long = all.length > 110;
   const [whole, setWhole] = useState(false);
@@ -38,7 +38,8 @@ function Curve({ result, at, setAt }) {
   // Month names, or years in a long view, only where there is room.
   const cut = rows.length > 110 ? 4 : 7;
   let last = -1e9;
-  const ticks = rows.map((r, i) => [r.week, i]).filter(([d], i) => i > 0 && d.slice(0, cut) !== rows[i - 1].week.slice(0, cut))
+  const no = (d) => weekNo(d, all[0].week);
+  const ticks = rows.map((r, i) => [r.week, i]).filter(([d], i) => i > 0 && (shifted ? no(d) % (cut === 4 ? 20 : 5) === 0 : d.slice(0, cut) !== rows[i - 1].week.slice(0, cut)))
     .filter(([, i]) => (x(i) - last > 84 && x(i) < w - 36 ? ((last = x(i)), true) : false));
   const pick = (e) => {
     const i = Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left - L - 6) / gap);
@@ -59,7 +60,7 @@ function Curve({ result, at, setAt }) {
             {Array.from({ length: Math.floor(top / step) + 1 }, (_, k) => k * step).map((v) => (
               <g key={v}><path className="grid" d={`M${L} ${y(v)}H${w}`} /><text x={L - 7} y={y(v) + 5} textAnchor="end">{v}</text></g>
             ))}
-            {ticks.map(([d, i]) => <text key={d} x={x(i)} y={H - 10} textAnchor="middle">{cut === 4 ? d.slice(0, 4) : month(d)}</text>)}
+            {ticks.map(([d, i]) => <text key={d} x={x(i)} y={H - 10} textAnchor="middle">{shifted ? `أسبوع ${no(d)}` : cut === 4 ? d.slice(0, 4) : month(d)}</text>)}
             <path className="base" d={`M${L} ${y(usual)}H${w}`} />
             <path className="line" d={line} />
             <text className="usual" x={w - 16} y={y(usual) + 18} textAnchor="end">المعتاد {Math.round(usual)}</text>
@@ -108,7 +109,7 @@ function Baseline({ result, real }) {
 
 /* ------------------------------------------------------ the three methods */
 
-function Votes({ result, at, setAt }) {
+function Votes({ result, at, setAt, shifted }) {
   const seen = result.series.map((r, i) => i).filter((i) => result.series[i].level);
   const r = result.series[at], n = seen.indexOf(at);
   const votes = Object.values(r.over).filter(Boolean).length;
@@ -117,7 +118,7 @@ function Votes({ result, at, setAt }) {
       <h2>ماذا رأت الطرق الثلاث؟</h2>
       <div className="week">
         <button type="button" disabled={n === 0} onClick={() => setAt(seen[n - 1])}>السابق</button>
-        <p><b>{weekText(r.week)}</b>{per1000(r.high)} نتيجة مرتفعة من كل 1000</p>
+        <p><b>{shifted ? `الأسبوع ${weekNo(r.week, result.series[0].week)}` : weekText(r.week)}</b>{per1000(r.high)} نتيجة مرتفعة من كل 1000</p>
         <button type="button" disabled={n === seen.length - 1} onClick={() => setAt(seen[n + 1])}>التالي</button>
       </div>
       <ul className="votes">
@@ -149,6 +150,7 @@ function Result({ data, example }) {
   const r = data.result, e = r.explain;
   const [at, setAt] = useState(r.series.findLastIndex((s) => s.level));
   const [table, setTable] = useState(false);
+  const shifted = Boolean(example?.shifted);
   const tone = { ok: "normal", wait: "watch", bad: "alert" }[e.tone];
   return (
     <>
@@ -163,11 +165,11 @@ function Result({ data, example }) {
       <section>
         <h2>النتائج المرتفعة من كل 1000 فحص</h2>
         <p className="soft">نعدّ نتيجة الكريات البيضاء مرتفعة إذا زادت على 10 آلاف خلية في الميكرولتر.</p>
-        <Curve {...{ result: r, at, setAt }} />
+        <Curve {...{ result: r, at, setAt, shifted }} />
       </section>
-      <Baseline result={r} real={example?.real} />
-      <Votes {...{ result: r, at, setAt }} />
-      {r.years.length >= 3 && (
+      <Baseline result={r} real={example?.real && !shifted} />
+      <Votes {...{ result: r, at, setAt, shifted }} />
+      {r.years.length >= 3 && !shifted && (
         <section>
           <h2>المعتاد سنة بعد سنة</h2>
           <ul className="years">{r.years.map((s) => <li key={s.year}><span>{s.year}</span><i style={{ width: `${(65 * s.high) / Math.max(...r.years.map((q) => q.high))}%` }} /><b>{per1000(s.high)}</b></li>)}</ul>
@@ -177,7 +179,7 @@ function Result({ data, example }) {
       <button type="button" className="link" aria-expanded={table} onClick={() => setTable(!table)}>{table ? "أخفِ جدول الأسابيع" : "اعرض جدول الأسابيع"}</button>
       {table && <div className="scroll"><table>
         <thead><tr><th>الأسبوع</th><th>الفحوص</th><th>المرتفع من 1000</th>{METHODS.map((m) => <th key={m.key}><LTR>{m.name}</LTR></th>)}<th>القرار</th></tr></thead>
-        <tbody>{r.series.filter((s) => s.level).map((s) => <tr key={s.week}><th><LTR>{s.week}</LTR></th><td>{count(s.n)}</td><td>{per1000(s.high)}</td>
+        <tbody>{r.series.filter((s) => s.level).map((s) => <tr key={s.week}><th>{shifted ? weekNo(s.week, r.series[0].week) : <LTR>{s.week}</LTR>}</th><td>{count(s.n)}</td><td>{per1000(s.high)}</td>
           {METHODS.map((m) => <td key={m.key}>{s.over[m.key] === null ? "لا تشارك" : s.over[m.key] ? "نعم" : "لا"}</td>)}<td>{LEVELS[s.level].name}</td></tr>)}</tbody>
       </table></div>}
     </>
@@ -186,7 +188,7 @@ function Result({ data, example }) {
 
 /* --------------------------------------------- what was done to the file */
 
-function Cleaning({ data, change, busy }) {
+function Cleaning({ data, change, busy, shifted }) {
   const { mapping: m, check: q, columns } = data;
   const set = (patch) => change({ ...data, mapping: { ...m, ...patch }, reference: undefined });
   const pick = (key, name) => (
@@ -194,7 +196,7 @@ function Cleaning({ data, change, busy }) {
       <select value={m[key] || ""} onChange={(e) => set({ [key]: e.target.value || null })}>
         <option value="">اختر العمود</option>{columns.map((c) => <option key={c}>{c}</option>)}
       </select>
-      {key === "date_col" && q.date_example && <small>مثال: <LTR>{q.date_example[0]}</LTR> قرأناه {day(q.date_example[1])}</small>}
+      {key === "date_col" && q.date_example && !shifted && <small>مثال: <LTR>{q.date_example[0]}</LTR> قرأناه {day(q.date_example[1])}</small>}
     </label>
   );
   const ref = q.reference || q.default_reference;
@@ -243,7 +245,7 @@ function Cleaning({ data, change, busy }) {
           {ref && [["من", 0], ["إلى", 1]].map(([name, k]) => (
             <label key={k}><b>أسابيع المعتاد: {name}</b>
               <select dir="ltr" value={ref[k]} onChange={(e) => change({ ...data, reference: ref.map((v, j) => (j === k ? e.target.value : v)) })}>
-                {q.week_list.map((d) => <option key={d}>{d}</option>)}
+                {q.week_list.map((d) => <option key={d} value={d}>{shifted ? weekNo(d, q.week_list[0]) : d}</option>)}
               </select>
               {k === 0 && <small>اختر فترة هادئة لا موجة فيها.</small>}</label>
           ))}
@@ -333,7 +335,7 @@ export default function Analysis() {
               {examples ? <>
                 <h3>بيانات حقيقية: مستشفى واحد في ثلاثة أسابيع متتالية</h3>{cards((x) => x.hospital === "1151", "three")}
                 <p className="soft">اخترنا هذه الأسابيع لنعرض النتائج الثلاث، والبرنامج يحسبها من البيانات.</p>
-                <h3>بيانات حقيقية: مستشفى آخر</h3>{cards((x) => x.hospital === "1285")}
+                <h3>بيانات حقيقية: مستشفيان آخران</h3>{cards((x) => x.real && x.hospital !== "1151")}
                 <h3>بيانات مولّدة بالحاسوب</h3>{cards((x) => !x.real)}</>
                 : !error && <p role="status">{IN_BROWSER ? "يُجهَّز البرنامج… قد يستغرق ذلك دقيقة في أول مرة." : "يُجهَّز البرنامج…"}</p>}
             </div>
@@ -346,7 +348,7 @@ export default function Analysis() {
         {data && example && <p className="about"><b>{example.name}.</b> {example.about}{example.chosen && ` ${example.draw === 1 ? example.chosen : "هذه عينة أخرى لم نخترها، ونعرضها كما خرجت."}`}{" "}
           <button type="button" className="link" onClick={save}>نزّل الملف</button>
           {!example.real && <>{" · "}<button type="button" className="link" disabled={busy} onClick={() => open(example, example.draw + 1)}>جرّب عينة أخرى</button></>}</p>}
-        {data && <Cleaning {...{ data, change, busy }} />}
+        {data && <Cleaning shifted={Boolean(example?.shifted)} {...{ data, change, busy }} />}
         {data?.result && <Result key={data.turn} {...{ data, example }} />}
       </div>
     </div>

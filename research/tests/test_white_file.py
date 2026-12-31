@@ -129,14 +129,25 @@ def test_example_texts_are_true():
 
 
 @pytest.mark.parametrize("key,level", [("real_calm", "normal"), ("real_first", "watch"), ("real_alert", "alert"),
-                                       ("real_year", "normal"), ("rise", "alert"), ("stable", "alert"), ("season", "alert"), ("messy", "alert")])
+                                       ("real_year", "normal"), ("real_long", "normal"), ("rise", "alert"), ("stable", "alert"), ("season", "alert"), ("messy", "alert")])
 def test_examples_show_what_their_text_says(key, level):
     d = table(key)
-    r = wf.run(d, wf.suggest(d), wf.REAL_REFERENCE if key.startswith("real") else None)["result"]
+    r = wf.run(d, wf.suggest(d), wf.REAL_REFERENCE if wf.EXAMPLES[key].get("hospital") in ("1151", "1285") else None)["result"]
     last = [s for s in r["series"] if "level" in s][-1]
     assert last["level"] == level and r["explain"]["headline"] == {"normal": "طبيعي", "watch": "مراقبة", "alert": "تنبيه"}[level]
     if key in ("real_calm", "real_first", "real_alert", "stable", "season"):
         assert r["explain"]["past"] == ""          # the first alert of the file, or none before
+
+
+def test_german_file_has_three_votes_and_the_numbers_the_page_states():
+    d = table("real_long")
+    out = wf.run(d, wf.suggest(d))
+    seen = [s for s in out["result"]["series"] if "level" in s]
+    assert len(d) == 172 and out["check"]["first_day"] == 6 and len(seen) == 16
+    assert all(s["level"] == "normal" and s["farrington"] is not None for s in seen)
+    weeks = out["check"]["week_list"]
+    levels = [s["level"] for s in wf.run(d, wf.suggest(d), [weeks[0], weeks[20]])["result"]["series"] if "level" in s]
+    assert [levels.count(k) for k in ("normal", "watch", "alert")] == [138, 6, 7]      # METHODS 15.1
 
 
 def test_stopping_a_file_early_changes_nothing_before_that_week():

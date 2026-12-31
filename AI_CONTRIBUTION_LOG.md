@@ -192,3 +192,4 @@ method brought no clear gain and slightly more false alerts. The final test on r
 - **AI did:** week grouping, incomplete-week rule, headline for the last week, choice of the example weeks, baseline section, goal and benefit
   texts, tests, METHODS 15.1. **Human check still needed:** students approve or rewrite the sentences; the team confirms the
   incomplete-week rule (half of a typical week) and the chosen example weeks.
+- **Also (same day):** a real German file (Klinikum Lippe) prepared by the AI in another thread was added as an example with week numbers.
