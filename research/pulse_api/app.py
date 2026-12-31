@@ -250,7 +250,7 @@ def _white_register(data: bytes, filename: str, reference=None):
 
 @app.get("/engine/white")
 def white_examples():
-    return jsonify({"ok": True, "examples": [{"key": k, "name": v[0], "about": v[1]}
+    return jsonify({"ok": True, "examples": [{"key": k, **v}
                                              for k, v in wf.EXAMPLES.items()]})
 
 

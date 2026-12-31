@@ -1,7 +1,7 @@
 # PULSE X
 
-Statistical early warning for **population-level hemoglobin (Hb)** averages from
-existing laboratory results — a student research prototype for **JISETF 2027**.
+Statistical early warning for **groups of people** from existing **white blood cell**
+results — a student research prototype for **JISETF 2027**.
 PULSE X never diagnoses individuals or recommends treatment.
 
 Team: Osama Qatoum (أسامة قطوم), Zaid Jbour (زيد جبور), Ali Saeed (علي سعيد),
@@ -9,9 +9,10 @@ supervised by Ahmad Qatoum (أحمد قطوم). AI assistance is disclosed in
 [`AI_CONTRIBUTION_LOG.md`](AI_CONTRIBUTION_LOG.md).
 
 - **One public link, nothing to install (Arabic guide):** [`docs/ONE_LINK_AR.md`](docs/ONE_LINK_AR.md)
-- **Main story (default view):** early warning from white blood cells, five screens for students and non-specialist judges, `apps/pulse-portal/src/pages/story/WhiteStory.jsx`. It only draws `white_story.json`, made by `research/scripts/make_white_story.py` from real public weekly totals. Rules and targets, fixed before the final test: [`research/docs/PROTOCOL_WHITE_CELLS.md`](research/docs/PROTOCOL_WHITE_CELLS.md).
-- **Upload white-cell results:** `#try` (`pages/try/TryWhite.jsx`, `research/pulse_engine/white_file.py`), same rule as the five screens.
-- **Second example, hemoglobin (synthetic data):** seven screens at `#hb`, upload page at `#try-hb`, detailed analysis pages at `#lab`.
+- **The site (since 2026-12-31): three simple pages**, `apps/pulse-portal/src/pages/site`: the idea in drawings (`#home`), the analysis (`#analysis`: load a white-cell file or ready data, automatic cleaning and unit conversion, weekly points, usual level, one result) and the method (`#method`). One idea: one patient may look fine, 1000 results together may show a signal.
+- **Rule:** EWMA, CUSUM and Farrington each vote every week; 0 = normal, 1 = watch, 2 or 3 = alert. Farrington needs three past years and otherwise does not vote (`research/pulse_engine/white_file.py`, `farrington.py`).
+- **Final test on real data:** early target not met. Protocol: [`research/docs/PROTOCOL_WHITE_CELLS.md`](research/docs/PROTOCOL_WHITE_CELLS.md).
+- **Earlier pages** are kept but no longer linked: `#problem` (white-cell story), `#hb` and `#try-hb` (hemoglobin, synthetic), `#lab` (detailed analysis).
 - **Run on Windows (Arabic, step by step):** [`docs/RUN_WINDOWS_AR.md`](docs/RUN_WINDOWS_AR.md) — `setup-windows.bat`, then `start-pulse-x.bat`
 - Engine, tests and experiment: [`research/README.md`](research/README.md)
 - Methods, sources and limitations: [`research/docs/METHODS.md`](research/docs/METHODS.md)

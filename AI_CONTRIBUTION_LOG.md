@@ -152,3 +152,21 @@ are in `false_alarms.json` (synthetic data).
 | `pages/try/TryWhite.jsx`, `TryKind.jsx` | Built the page and wrote its Arabic text | AI | **Students rewrite or approve every sentence** |
 
 **Results produced in this session:** none new. The real example gives the same alerts as the final test (checked by a test).
+
+---
+
+## 2026-12-31 — Site rebuilt as three simple pages, Farrington added (branch `claude/project-thread-ylrbx6`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code.
+- **Directed by:** Ahmad Qatoum, who found the earlier site confusing and asked for one simple idea, a drawing page, an analysis page with automatic cleaning, a method page, three methods (one = watch, two or more = alert), ready data, and the ten-year view.
+- **Student involvement in this session: none.**
+
+| Item | What the AI did | Provenance now | Human check still needed |
+|---|---|---|---|
+| `pages/site/*`, `App.jsx` | Designed the three pages and wrote **all** their Arabic text; older pages kept, not linked | AI | **Students rewrite or approve every sentence**; science teacher and Arabic reviewer |
+| `pulse_engine/farrington.py` | Wrote the method and compared it with R | AI | Team should explain it in one sentence; limit of 1 % is provisional |
+| `early_warning.py`, `white_file.py` | Third vote, three-year usual level, generated four-year examples, new fixed sentences | AI | **Team decision**: three-year usual level |
+| `scripts/three_methods.py`, tests, METHODS 15.2 | Simulation, tests, documentation | AI | – |
+
+**Results produced in this session:** `experiments/white_cells/three_methods.json` (synthetic, saved as it came out). The third
+method brought no clear gain and slightly more false alerts. The final test on real data is unchanged: early target not met.

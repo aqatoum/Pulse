@@ -5,7 +5,9 @@ Two kinds of file:
   weekly    one row per week (or day): date, number of results, number (or %) of results above 10
 
 The marker, methods, limits and three levels are those of docs/PROTOCOL_WHITE_CELLS.md. A new file has no
-agreed quiet period, so the first usable weeks are the usual period unless the user picks other weeks.
+agreed quiet period, so the first usable weeks are the usual period unless the user picks other weeks. A file
+longer than three years uses its first three whole years, so that every season is in the usual level once a year
+and Farrington (farrington.py) can vote from the first watched week.
 The unit is never guessed silently: it is shown with an example, and asked for when it is unclear.
 All messages are in Arabic because they are shown to the user as they are.
 """
@@ -18,11 +20,13 @@ import numpy as np
 import pandas as pd
 
 from .early_warning import HIGH, LEVELS, LIMITS, MIN_TESTS, VALID, analyse, weekly_share
+from .farrington import farrington
 from .hb import latin
 from .io import refine_mapping
 from .validation import parse_dates
 
 REF_WEEKS, REF_MIN = 21, 12      # as in the protocol: 21 reference weeks, never fewer than 12 usable
+THREE_YEARS = 156                # weeks; with 8 more to watch, a file learns from three whole years
 UNITS = {"10^9/L": 1.0, "cells/uL": 0.001}
 _WHITE = re.compile(r"wbc|white|leu[ck]o|كريات|كرية|بيضاء|البيض")
 _OTHER = re.compile(r"hb|hgb|h(a)?emoglobin|هيمو|خضاب|rbc|red|حمراء|platelet|plt|صفائح|crp")
@@ -122,7 +126,7 @@ def read(df: pd.DataFrame, m: dict, min_tests: int = MIN_TESTS) -> tuple[pd.Data
         i = ok.idxmax()
         out["date_example"] = [str(df[m["date_col"]][i]), str(dates[i].date())]
     if (~ok).any():
-        out["excluded"]["تاريخ غير مقروء"] = int((~ok).sum())
+        out["excluded"]["بلا تاريخ واضح"] = int((~ok).sum())
     if weekly:
         weeks = _weekly(df, m, dates, ok, min_tests, out)
     else:
@@ -138,7 +142,11 @@ def read(df: pd.DataFrame, m: dict, min_tests: int = MIN_TESTS) -> tuple[pd.Data
                       f"يحتاج البرنامج إلى {REF_MIN + 1} أسبوعًا على الأقل: {REF_MIN} ليتعلم المعتاد، ثم أسابيع يراقبها.")
         return None, out
     n = REF_WEEKS if len(good) >= REF_WEEKS + 8 else REF_MIN
-    out["default_reference"] = [str(good[0].date()), str(good[n - 1].date())]
+    last = good[n - 1]
+    first3 = good[good < good[0] + pd.Timedelta(weeks=THREE_YEARS)]
+    if len(good) - len(first3) >= 8:
+        last = first3[-1]
+    out["default_reference"] = [str(good[0].date()), str(last.date())]
     return weeks, out
 
 
@@ -151,7 +159,8 @@ def _records(df, m, dates, ok, min_tests, out):
         return None
     x = value * units.map(UNITS).astype(float)
     inside = (x > VALID[0]) & (x < VALID[1])
-    for name, bad in (("نتيجة ليست رقمًا", value.isna()), ("وحدة غير معروفة", value.notna() & units.isna()),
+    blank = df[m["value_col"]].fillna("").astype(str).str.strip() == ""
+    for name, bad in (("نتيجة فارغة", blank), ("نتيجة ليست رقمًا", value.isna() & ~blank), ("وحدة غير معروفة", value.notna() & units.isna()),
                       ("قيمة غير ممكنة", x.notna() & ~inside)):
         if (bad & ok).any():
             out["excluded"][name] = int((bad & ok).sum())
@@ -191,9 +200,13 @@ def _weekly(df, m, dates, ok, min_tests, out):
     return g
 
 
+MONTHS = ("كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول")
+
+
 def _d(day: str) -> str:
-    """Keeps 2024-12-09 in reading order inside Arabic text."""
-    return f"\u2066{day}\u2069"
+    """2024-12-09 -> 9 كانون الأول 2024"""
+    y, m, d = map(int, day.split("-"))
+    return f"{d} {MONTHS[m - 1]} {y}"
 
 
 def _weeks_ar(n: int) -> str:
@@ -214,69 +227,88 @@ def run(df: pd.DataFrame, m: dict, reference: list[str] | None = None, min_tests
     if n_ref < REF_MIN or not after:
         check["errors"].append(f"فترة المعتاد تحتاج إلى {REF_MIN} أسبوعًا صالحًا على الأقل، وبعدها أسبوع واحد للمراقبة على الأقل.")
         return {"check": check, "result": None}
-    start = pd.Timestamp(b) + pd.Timedelta(weeks=1)
-    r = analyse(weeks, (a, b), str(start.date()))
-    if not r["sd"] > 0:
+    if not weeks.loc[a:b, "pct_high"].std() > 0:
         check["errors"].append("النسبة ثابتة تمامًا في فترة المعتاد، فلا يمكن حساب الحدود. راجع الأعداد في الملف.")
         return {"check": check, "result": None}
+    start = pd.Timestamp(b) + pd.Timedelta(weeks=1)
+    far = farrington(weeks["n_high"].where(weeks["pct_high"].notna()), weeks["n"])
+    far = pd.DataFrame(far, index=weeks.index)
+    r = analyse(weeks, (a, b), str(start.date()), far["over"])
     mon = r["monitoring"]
     series = []
     for t, w in weeks.iterrows():
         row = {"week": str(t.date()), "n": int(round(w["n"])), "high": None if np.isnan(w["pct_high"]) else round(float(w["pct_high"]), 2),
                "phase": "usual" if pd.Timestamp(a) <= t <= pd.Timestamp(b) else "watch" if t >= start else "before"}
         if row["phase"] == "watch" and row["high"] is not None:
-            x = mon.loc[t]
+            x, f = mon.loc[t], far.loc[t]
             row.update({"level": LEVELS[int(x["level"])], "ewma": round(max(0.0, float(x["ewma"] / x["ewma_limit"])), 3),
-                        "cusum": round(float(x["cusum"]) / LIMITS["h"], 3)})
+                        "cusum": round(float(x["cusum"]) / LIMITS["h"], 3),
+                        "farrington": round(float(w["n_high"] / f["limit"]), 3) if f["votes"] else None,
+                        "over": {"ewma": bool(x["ewma_over"]), "cusum": bool(x["cusum_over"]),
+                                 "farrington": bool(f["over"]) if f["votes"] else None}})
         series.append(row)
     return {"check": check, "result": {"usual": round(r["usual"], 2), "sd": round(r["sd"], 2), "reference": [a, b],
-                                       "reference_weeks": n_ref, "limits": LIMITS, "series": series,
-                                       "explain": explain(series, r["usual"], check, n_ref)}}
+                                       "reference_weeks": n_ref, "limits": LIMITS, "series": series, "years": yearly(weeks),
+                                       "explain": explain(series, r["usual"], check)}}
 
 
-def explain(series: list[dict], usual: float, check: dict, n_ref: int) -> dict:
-    """Fixed sentences filled with the numbers above. No AI runs here."""
+def yearly(weeks: pd.DataFrame) -> list[dict]:
+    """The level of each calendar year with at least half of its weeks: does the usual level itself move?"""
+    good = weeks[weeks["pct_high"].notna()]
+    g = good.groupby(good.index.year)
+    return [{"year": int(y), "high": round(float(100 * d["n_high"].sum() / d["n"].sum()), 2)} for y, d in g if len(d) >= 26]
+
+
+def explain(series: list[dict], usual: float, check: dict) -> dict:
+    """Fixed short sentences filled with the numbers above. No AI runs here."""
     seen = [s for s in series if "level" in s]
     alerts, watch = ([s for s in seen if s["level"] == k] for k in ("alert", "watch"))
-    last, top = seen[-1], max(seen, key=lambda s: s["high"])
+    k = lambda v: f"{10 * v:.0f}"  # noqa: E731  (share as "out of 1000")
     if alerts:
-        tone, head = "bad", "ظهر تنبيه: ارتفعت النسبة عن المعتاد"
-        text = f"أول تنبيه في أسبوع {_d(alerts[0]['week'])}. ظهر التنبيه في {_weeks_ar(len(alerts))} من أصل {len(seen)} في فترة المراقبة."
+        tone, head, first = "bad", "تنبيه", alerts[0]
+        text = f"أول تنبيه: أسبوع {_d(first['week'])}. النتائج المرتفعة {k(first['high'])} من كل 1000، والمعتاد {k(usual)}."
+        meaning = "ارتفعت نتائج المجموعة عن المعتاد. قد يكون السبب التهابًا منتشرًا، وقد يكون سببًا آخر."
+        action = "تتحقق الجهة الصحية من السبب، ونتابع الأسبوع القادم."
     elif watch:
-        tone, head = "wait", "نراقب وننتظر: طريقة واحدة فقط تجاوزت حدها"
-        text = f"حدث ذلك في {_weeks_ar(len(watch))} من أصل {len(seen)}. لم تتفق الطريقتان، فلا يوجد تنبيه."
+        tone, head = "wait", "مراقبة"
+        text = f"طريقة واحدة فقط رأت تغيّرًا، في {_weeks_ar(len(watch))} من أصل {len(seen)}. المعتاد {k(usual)} نتيجة مرتفعة من كل 1000."
+        meaning = "قد يكون التغيّر صدفة. طريقة واحدة لا تكفي."
+        action = "ننتظر نتائج الأسبوع القادم قبل أي قرار."
     else:
-        tone, head = "ok", "طبيعي: لم تتجاوز أي طريقة حدها"
-        text = f"بقيت النسبة قريبة من المعتاد في كل أسابيع المراقبة، وعددها {len(seen)}."
-    now = {"normal": "طبيعي", "watch": "نراقب", "alert": "تنبيه"}[last["level"]]
-    points = [
-        {"title": "المعتاد", "text": f"تعلّم البرنامج المعتاد من {n_ref} أسبوعًا: {usual:.1f} نتيجة مرتفعة من كل 100."},
-        {"title": "أعلى أسبوع", "text": f"أسبوع {_d(top['week'])}، وفيه {top['high']:.1f} نتيجة مرتفعة من كل 100."},
-        {"title": "آخر أسبوع", "text": f"أسبوع {_d(last['week'])}: {last['high']:.1f} من كل 100، والمستوى: {now}."},
-        {"title": "ماذا يعني التنبيه؟", "text": "زادت النتائج المرتفعة بين من فُحصوا أكثر من المعتاد. هذا سبب للتحقق، ولا يحدد مرضًا ولا يشخّص أحدًا."
-         + (" بعد كل تنبيه يبدأ العدّ من جديد، فقد يتكرر التنبيه ما دام الارتفاع مستمرًا." if alerts else "")},
-    ]
-    cautions = ["الكريات البيضاء ترتفع قليلًا في الشتاء عادة. إذا كانت فترة المعتاد في الصيف، فقد يظهر تنبيه بسبب الشتاء وحده.",
-                "إذا تغيّر نوع من يُفحصون، مثل زيادة الأطفال أو المرضى المنوّمين، فقد تتغير النسبة دون عدوى."]
-    if len(alerts) == 0:
-        cautions.append("غياب التنبيه لا يثبت عدم وجود مشكلة.")
-    if check["min_tests"] < MIN_TESTS:
-        cautions.append(f"خفّضت الحد الأدنى إلى {check['min_tests']} نتيجة في الأسبوع. النتائج أقل ثباتًا من الحد المعتمد في المشروع، وهو {MIN_TESTS}.")
+        tone, head = "ok", "طبيعي"
+        text = f"لم تر أي طريقة تغيّرًا في {_weeks_ar(len(seen))}. المعتاد {k(usual)} نتيجة مرتفعة من كل 1000."
+        meaning = "نتائج المجموعة قريبة من المعتاد. هذا لا يثبت عدم وجود مشكلة."
+        action = "نستمر في المتابعة كل أسبوع."
+    cautions = []
     if check["high_total"] > 0.5 * check["used"]:
-        cautions.insert(0, "أكثر من نصف النتائج فوق 10. تأكد أن العمود هو الكريات البيضاء وأن الوحدة صحيحة.")
-    return {"tone": tone, "headline": head, "summary": text, "points": points, "cautions": cautions}
+        cautions.append(f"أكثر من نصف النتائج فوق {HIGH:.0f}. تأكد أن العمود هو الكريات البيضاء وأن الوحدة صحيحة.")
+    if check["min_tests"] < MIN_TESTS:
+        cautions.append(f"اخترت {check['min_tests']} نتيجة في الأسبوع حدًا أدنى. الأفضل {MIN_TESTS} أو أكثر.")
+    return {"tone": tone, "headline": head, "summary": text, "meaning": meaning, "action": action, "cautions": cautions,
+            "alerts": len(alerts), "watched": len(seen)}
 
 
 # ------------------------------------------------------------------ ready examples
 
-WEEKS, PER_WEEK, SEED, ONSET = 60, 300, 20261231, 40
+SEED = 20261231
+MEDIAN, SPREAD = 6.6, 0.274          # generated results: lognormal, about 6.5 % above 10
+YEARS4, PER_WEEK, FIRST = 208, 1000, "2022-01-03"
+RISE, RISE_WEEKS = 0.04, (182, 192)  # +4 % on every result for ten summer weeks; about the size of the real wave
+WINTER = 0.04                        # season example: +4 % at the top of every winter
 REAL = Path(__file__).resolve().parents[1] / "experiments/white_cells"
 EXAMPLES = {
-    "real_1285": ("مستشفى حقيقي (1285)", "أعداد أسبوعية حقيقية من مستشفى في الصين، من بحث منشور. بدأت موجة الإنفلونزا في أسبوع \u20662024-12-09\u2069."),
-    "real_1151": ("مستشفى حقيقي (1151)", "أعداد أسبوعية حقيقية من مستشفى ثانٍ في الصين. بدأت موجة الإنفلونزا في أسبوع \u20662024-12-09\u2069."),
-    "stable": ("لا يتغير شيء", "بيانات اصطناعية لم نضف إليها أي تغيّر. أي تنبيه هنا كاذب."),
-    "rise": ("ارتفاع مستمر", "بيانات اصطناعية بوحدة خلية/ميكرولتر. رفعنا النتائج قليلًا ابتداءً من أسبوع \u20662025-10-13\u2069، والمطلوب أن يظهر تنبيه بعده."),
-    "season": ("شتاء عادي بلا موجة", "بيانات اصطناعية ترتفع قليلًا كل شتاء، ولا توجد فيها موجة. أي تنبيه هنا سببه الشتاء، وهذه نقطة ضعف في الطريقة."),
+    "real_1285": {"real": True, "name": "مستشفى حقيقي 1",
+                  "about": "أعداد حقيقية منشورة من مستشفى في الصين. بدأت موجة الإنفلونزا هناك في أسبوع 9 كانون الأول 2024، وظهر أول تنبيه في الأسبوع نفسه، لا قبله."},
+    "real_1151": {"real": True, "name": "مستشفى حقيقي 2",
+                  "about": "أعداد حقيقية منشورة من مستشفى ثانٍ في الصين. ظهر أول تنبيه قبل موجة الإنفلونزا بأسبوع. جرّبنا الفكرة على هذا المستشفى أولًا، فلا يكفي دليلًا."},
+    "rise": {"real": False, "name": "ارتفاع خفيف",
+             "about": "بيانات مولّدة بالحاسوب، 4 سنوات. رفعنا كل نتيجة 4% فقط لمدة 10 أسابيع، من أسبوع 30 حزيران 2025. هل يراه البرنامج؟"},
+    "stable": {"real": False, "name": "لا يتغير شيء",
+               "about": "بيانات مولّدة بالحاسوب، 4 سنوات بلا أي تغيير. أي تنبيه هنا كاذب."},
+    "season": {"real": False, "name": "شتاء عادي",
+               "about": "بيانات مولّدة بالحاسوب، 4 سنوات. ترتفع النتائج قليلًا كل شتاء، ولا توجد موجة. أي تنبيه هنا كاذب."},
+    "messy": {"real": False, "name": "ملف غير مرتب",
+              "about": "بيانات مولّدة بالحاسوب، 60 أسبوعًا، كل صف نتيجة واحدة. فيها خانات فارغة ووحدتان مختلفتان، لنرى كيف ينظفها البرنامج. رفعنا النتائج من أسبوع 13 تشرين الأول 2025."},
 }
 REAL_REFERENCE = ["2024-05-06", "2024-09-23"]
 
@@ -287,14 +319,25 @@ def example_csv(key: str, draw: int = 1) -> bytes:
         d = pd.read_csv(REAL / f"weekly_{key[5:]}.csv")
         return d[["week_start", "n", "n_high"]].to_csv(index=False).encode()
     rng = np.random.default_rng([SEED, list(EXAMPLES).index(key), *([draw] if draw > 1 else [])])
-    week = np.repeat(np.arange(WEEKS), PER_WEEK)
-    shift = {"stable": np.zeros(week.size), "rise": 0.12 * (week >= ONSET),
-             # lowest in the middle of the usual weeks (summer), highest half a year later
-             "season": 0.05 * (1 - np.cos(2 * np.pi * (week - 10) / 52))}[key]
-    x = np.exp(np.log(6.6) + 0.274 * rng.standard_normal(week.size) + shift)
-    first = "2025-01-06" if key != "season" else "2025-05-05"
-    day = pd.Timestamp(first) + pd.to_timedelta(7 * week + rng.integers(0, 7, week.size), unit="D")
-    d = pd.DataFrame({"test_date": day.strftime("%Y-%m-%d"),
-                      "wbc": np.round(x * 1000).astype(int) if key == "rise" else np.round(x, 1),
-                      "unit": "cells/uL" if key == "rise" else "10^9/L"})
-    return d.sort_values("test_date", kind="stable").to_csv(index=False).encode()
+    if key == "messy":
+        week = np.repeat(np.arange(60), 300)
+        x = MEDIAN * np.exp(SPREAD * rng.standard_normal(week.size) + 0.12 * (week >= 40))
+        day = pd.Timestamp("2025-01-06") + pd.to_timedelta(7 * week + rng.integers(0, 7, week.size), unit="D")
+        big = rng.random(week.size) < 0.5
+        value = pd.Series(np.where(big, np.round(x * 1000).astype(int).astype(str), np.round(x, 1).astype(str)))
+        d = pd.DataFrame({"test_date": day.strftime("%Y-%m-%d"), "wbc": value.mask(rng.random(week.size) < 0.02, ""),
+                          "unit": np.where(big, "cells/uL", "10^9/L")})
+        d.loc[rng.random(week.size) < 0.005, "test_date"] = ""
+        return d.sort_values("test_date", kind="stable").to_csv(index=False).encode()
+    n_high = generated_high(rng, key)
+    return pd.DataFrame({"week_start": pd.date_range(FIRST, periods=YEARS4, freq="W-MON").strftime("%Y-%m-%d"),
+                         "n": PER_WEEK, "n_high": n_high}).to_csv(index=False).encode()
+
+
+def generated_high(rng, key: str) -> np.ndarray:
+    """Four years, 1000 generated results a week: how many are above 10 in each week."""
+    t = np.arange(YEARS4)
+    shift = {"stable": 0 * t, "rise": RISE * ((t >= RISE_WEEKS[0]) & (t < RISE_WEEKS[1])),
+             "season": WINTER / 2 * (1 + np.cos(2 * np.pi * (t - 2) / 52))}[key]     # highest in mid January
+    x = MEDIAN * np.exp(SPREAD * rng.standard_normal((YEARS4, PER_WEEK)) + shift[:, None])
+    return (x > HIGH).sum(axis=1)

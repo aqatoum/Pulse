@@ -1,0 +1,82 @@
+{
+ "data": "SYNTHETIC",
+ "runs": 1000,
+ "seed": 20261231,
+ "limits": {
+  "lam": 0.2,
+  "L": 2.4,
+  "k": 0.5,
+  "h": 3.55
+ },
+ "results_per_week": 1000,
+ "learned_weeks": 156,
+ "watched_weeks": 52,
+ "rise_size": 0.04,
+ "winter_size": 0.04,
+ "stable": {
+  "ewma": {
+   "years_with_a_signal": 0.256,
+   "weeks_with_a_signal": 0.007
+  },
+  "cusum": {
+   "years_with_a_signal": 0.257,
+   "weeks_with_a_signal": 0.0079
+  },
+  "farrington": {
+   "years_with_a_signal": 0.498,
+   "weeks_with_a_signal": 0.0136
+  },
+  "two": {
+   "years_with_a_signal": 0.192,
+   "weeks_with_a_signal": 0.0043
+  },
+  "three": {
+   "years_with_a_signal": 0.227,
+   "weeks_with_a_signal": 0.0053
+  }
+ },
+ "season": {
+  "ewma": {
+   "years_with_a_signal": 0.844,
+   "weeks_with_a_signal": 0.0382
+  },
+  "cusum": {
+   "years_with_a_signal": 0.804,
+   "weeks_with_a_signal": 0.0265
+  },
+  "farrington": {
+   "years_with_a_signal": 0.458,
+   "weeks_with_a_signal": 0.012
+  },
+  "two": {
+   "years_with_a_signal": 0.775,
+   "weeks_with_a_signal": 0.0214
+  },
+  "three": {
+   "years_with_a_signal": 0.78,
+   "weeks_with_a_signal": 0.022
+  }
+ },
+ "rise": {
+  "ewma": {
+   "detected": 1.0,
+   "median_week_of_first_signal": 2.0
+  },
+  "cusum": {
+   "detected": 1.0,
+   "median_week_of_first_signal": 2.0
+  },
+  "farrington": {
+   "detected": 0.999,
+   "median_week_of_first_signal": 1.0
+  },
+  "two": {
+   "detected": 1.0,
+   "median_week_of_first_signal": 2.0
+  },
+  "three": {
+   "detected": 1.0,
+   "median_week_of_first_signal": 2.0
+  }
+ }
+}

@@ -6,7 +6,6 @@ import { engine, IN_BROWSER } from "../workspace/api.js";
 import { arMessage, reasonAr } from "../workspace/text.js";
 import { C, Draw, T } from "../story/draw.jsx";
 import "../story/story.css";
-import { TryKind } from "./TryKind.jsx";
 import "./try.css";
 
 const LTR = ({ children }) => <bdi dir="ltr">{children}</bdi>;
@@ -349,7 +348,6 @@ export default function TryPage() {
   return (
     <div className="st ty">
       <section className="stCard">
-        <TryKind now="hb" />
         <h1>جرّب فحوص الهيموغلوبين</h1>
         <p className="stSay">اختر ملف فحوصات أو حالة جاهزة، وسيرسم البرنامج المنحنى ويشرح النتيجة.</p>
         {!info && !error && <p className="tyWait" role="status">{IN_BROWSER ? "يُجهَّز البرنامج… قد يستغرق ذلك دقيقة في أول مرة." : "يُجهَّز البرنامج…"}</p>}
