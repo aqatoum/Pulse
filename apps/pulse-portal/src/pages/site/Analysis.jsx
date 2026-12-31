@@ -110,6 +110,12 @@ function Votes({ result, at, setAt }) {
 
 /* ------------------------------------------------------------- the result */
 
+// Why an alert can appear in the generated files where nothing is wrong.
+const WHY = {
+  stable: "الأرقام تعلو وتنخفض كل أسبوع بالصدفة، وأحيانًا تعلو كثيرًا فيظهر تنبيه مع أن شيئًا لم يتغير.",
+  season: "الشتاء رفع النتائج قليلًا كعادته، فظهر تنبيه مع أنه لا توجد موجة.",
+};
+
 function Result({ data, example }) {
   const r = data.result, e = r.explain;
   const first = r.series.findIndex((s) => s.level === "alert");
@@ -119,13 +125,13 @@ function Result({ data, example }) {
   const tone = { ok: "normal", wait: "watch", bad: "alert" }[e.tone];
   return (
     <>
+      {example && WHY[example.key] && e.alerts > 0 &&
+        <p className="note"><b>هذا إنذار كاذب.</b> {WHY[example.key]} يحدث ذلك في نحو {Math.round(100 * story.three[example.key].three.years_with_a_signal)} من كل 100 عينة كهذه، لذلك نتحقق بعد كل تنبيه.</p>}
       <section className={`verdict ${tone}`} role="status">
         <Badge level={tone} />
         <div><h1>{e.headline}</h1><p>{e.summary}</p></div>
         <dl><div><dt>ماذا يعني؟</dt><dd>{e.meaning}</dd></div><div><dt>ماذا نفعل؟</dt><dd>{e.action}</dd></div></dl>
       </section>
-      {example && !example.real && (example.key === "stable" || example.key === "season") && e.alerts > 0 &&
-        <p className="note">هذا إنذار كاذب، وتركناه كما خرج. يحدث ذلك في نحو {Math.round(100 * story.three[example.key].three.years_with_a_signal)} من كل 100 عينة كهذه، لذلك يأتي التحقق بعد التنبيه.</p>}
       {e.cautions.map((c) => <p className="note" key={c}>{c}</p>)}
       <section>
         <h2>النتائج المرتفعة من كل 1000 فحص</h2>

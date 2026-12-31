@@ -291,3 +291,19 @@ False alerts and detection (`scripts/three_methods.py`, synthetic, 1000 four-yea
 A 4 % rise for ten weeks was found in every sample, by the median in week 2, with either rule. So **the third vote brought no clear
 gain in these simulations**, and it adds a few false alerts. Farrington handles winter better, but EWMA and CUSUM together can
 still outvote it. A seasonal usual level for EWMA and CUSUM is the obvious next improvement; it is not done and needs approval.
+
+### 15.3 Would two weeks in a row be better? (exploratory, 2026-12-31; the site does not use it)
+
+Rule tested: alert only in the second of two consecutive usable weeks with two or more votes. The rule and measures were committed
+before the run (`scripts/two_weeks.py`); 2000 new synthetic samples per row, output in `experiments/white_cells/two_weeks.json`.
+
+| | Rule of the site | Two weeks in a row |
+|---|---|---|
+| Years with a false alert, nothing changes | 23 % | 10 % |
+| Years with a false alert, ordinary winter (+4 %) | 76 % | 61 % |
+| Ten-week rise of 4 % found / median week | 100 % / week 2 | 100 % / week 3 |
+| Ten-week rise of 2 % found / median week | 93 % / week 5 | 85 % / week 6 |
+
+On the real files (already seen, so not a test) the first alert would move from 9 to 16 Dec 2024 (hospital 1285), from 2 to 9 Dec
+(1151) and from 25 Nov 2024 to 6 Jan 2025 (1147); the wave started on 9 Dec. No hospital would then be ahead of the wave. The ready example
+"nothing changes" would still show a false alert.
