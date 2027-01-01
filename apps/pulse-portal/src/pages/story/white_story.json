@@ -4,7 +4,7 @@
  "hospital": "1151",
  "tests_per_week": 2200.0,
  "usual": 6.21,
- "wave": 8.41,
+ "wave": 7.8,
  "alert": "2024-12-02",
  "official_start": "2024-12-09",
  "line": [
@@ -254,13 +254,13 @@
    "hospital": "1151",
    "role": "explored",
    "eligible": true,
-   "median_tests_per_week": 2183.0,
+   "median_tests_per_week": 2261.5,
    "usual": 6.21,
-   "winter": 8.41,
+   "winter": 7.8,
    "first_alert": "2024-12-02",
    "lead_weeks": 1,
    "early_ok": true,
-   "quiet_alerts": null
+   "quiet_alerts": 4
   },
   {
    "hospital": "1101",

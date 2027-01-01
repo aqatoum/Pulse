@@ -234,13 +234,18 @@ changed afterwards. One run; output in `experiments/white_cells/results.json`.
 | Hospital | Role | Results | Usual → wave (16 Dec–20 Jan) | First alert | Lead before 2024-12-09 | Alerts May–Sep 2025 |
 |---|---|---|---|---|---|---|
 | 1147 | explored | 47,850 | 6.3 % → 8.1 % | 2024-11-25 | 2 weeks | 3 |
-| 1151 | explored | 95,199 | 6.2 % → 8.4 % | 2024-12-02 | 1 week | not measured (one 2025 file set not downloaded) |
+| 1151 (corrected 2027-01-01) | explored | 194,201 | 6.2 % → 7.8 % | 2024-12-02 | 1 week | 4 |
 | **1285** | **final test** | 128,515 | 6.8 % → 8.7 % | 2024-12-09 | **0 weeks** | 0 |
 | 1101, 11101, 11121, 6 | final test, **not eligible** | 223,553 | – | – | – | – |
 
 - **Target 1 (early): not met.** Only one of the five test hospitals had data before April 2025, and its alert came in
   the start week, not before it. The start dates of the other four should have been checked before the protocol was fixed.
 - **Target 2 (quiet): met by the one hospital that could be judged.** That is too little to generalise.
+- **Correction, 2027-01-01.** The weekly file of 1151 lacked two source files, so 41 weeks of 2025 were empty and two were partial. The completed
+  file comes from another project thread; we checked that the 45 untouched weeks are identical and that no week lost results, not the raw files. Rules unchanged.
+  The first alert and both targets are unchanged (1151 was explored, never a test). Its wave level falls from 8.4 % to 7.8 %, and it has
+  4 alerts in the quiet months, when influenza positivity was at most 3.2 %. Both explored hospitals therefore miss the quiet level (at most one).
+  1285 has no usable week after 25 August 2025 (17 of 21 quiet weeks); the cause was not checked.
 - EWMA alone and CUSUM alone first signalled in: 1147 both 25 Nov; 1151 EWMA 25 Nov, CUSUM 2 Dec; 1285 both 9 Dec.
 - **Luck:** with no signal at all, 6 % of simulated hospitals (13 % with autocorrelation 0.3) would still have met target 1.
 - **False alarms** (`scripts/false_alarms.py`, synthetic, final limits, usual level estimated from 21 weeks, 52 watched
@@ -267,7 +272,7 @@ autumn 2024 data. What they do not support yet: that the alert reliably comes **
 - The headline is the decision for the **last usable week**; earlier alerts are counted in a separate sentence.
 - A week needs 200 results; 100 or 50 can be chosen, with a warning.
 - Repeated results of one person cannot be removed, because files with patient identifiers are refused.
-- Examples: hospital 1151 stopped at three weeks in a row (18 Nov normal, 25 Nov watch, 2 Dec 2024 alert), the whole file of 1285, and
+- Examples: hospital 1151 stopped at three weeks in a row (18 Nov normal, 25 Nov watch, 2 Dec 2024 alert), the whole file of 1285 (its data stop in August 2025), and
   four synthetic files (project seed). **The stopping weeks were chosen to show each outcome**, two of them to show a false alert, and
   the page says so. The levels are calculated from the data; nothing in the data was changed. 1151 was explored before the protocol, so it
   illustrates the rule and is not evidence. Other draws are shown as they come out.
