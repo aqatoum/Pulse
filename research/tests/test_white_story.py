@@ -33,4 +33,5 @@ def test_wording_still_true():
     new = [x for x in RESULTS["hospitals"] if x["role"] == "test"]
     assert len(new) == 5 and [x["hospital"] for x in new if x["eligible"]] == ["1285"]
     assert (h["1147"]["lead_weeks"], h["1151"]["lead_weeks"], h["1285"]["lead_weeks"]) == (2, 1, 0)
+    assert (h["1147"]["quiet_alerts"], h["1151"]["quiet_alerts"], h["1285"]["quiet_alerts"]) == (3, 4, 0)
     assert RESULTS["target_early"]["met"] is False

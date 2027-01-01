@@ -193,3 +193,12 @@ method brought no clear gain and slightly more false alerts. The final test on r
   texts, tests, METHODS 15.1. **Human check still needed:** students approve or rewrite the sentences; the team confirms the
   incomplete-week rule (half of a typical week) and the chosen example weeks.
 - **Also (same day):** a real German file (Klinikum Lippe) prepared by the AI in another thread was added as an example with week numbers.
+
+---
+
+## 2027-01-01 — Hospital 1151 data completed (branch `claude/project-thread-ylrbx6`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code. The gap was found by the AI in another project thread.
+- **Student involvement in this session: none.**
+- **AI did:** replaced `weekly_1151.csv`, reran `run_white_cells.py evaluate` with unchanged rules, corrected METHODS 15 and the method page, and
+  added the alerts in quiet months to the page. **Human check still needed:** students approve or rewrite the new sentences.
