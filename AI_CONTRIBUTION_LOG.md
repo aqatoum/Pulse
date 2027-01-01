@@ -202,3 +202,12 @@ method brought no clear gain and slightly more false alerts. The final test on r
 - **Student involvement in this session: none.**
 - **AI did:** replaced `weekly_1151.csv`, reran `run_white_cells.py evaluate` with unchanged rules, corrected METHODS 15 and the method page, and
   added the alerts in quiet months to the page. **Human check still needed:** students approve or rewrite the new sentences.
+
+---
+
+## 2027-01-01 — Analysis page made easier to present (branch `claude/project-thread-ylrbx6`)
+
+- **Tool:** Claude (Anthropic), model Claude Opus 5.6, via Claude Code. **Directed by:** Ahmad Qatoum, who asked what would make explaining easier.
+- **Student involvement in this session: none.**
+- **AI did:** result and curve before the cleaning steps, four numbered examples, Arabic everyday names beside EWMA, CUSUM and Farrington, other
+  examples and data details folded. No calculation changed. **Human check still needed:** students choose the everyday names.

@@ -22,7 +22,7 @@ function Curve({ result, at, setAt, shifted }) {
     return () => ro.disconnect();
   }, []);
 
-  const H = 330, L = 42, up = 30, down = H - 36;
+  const H = 300, L = 42, up = 30, down = H - 36;
   const usual = result.usual * 10;
   const vals = rows.filter((r) => r.high !== null).map((r) => r.high * 10);
   const top = Math.max(...vals, usual) * 1.12;
@@ -126,7 +126,7 @@ function Votes({ result, at, setAt, shifted }) {
           const o = r.over[m.key], v = r[m.key];
           return (
             <li key={m.key} className={o === null ? "off" : o ? "yes" : "no"}>
-              <b><LTR>{m.name}</LTR></b><span>{m.ask}</span>
+              <b>{m.nick} <LTR className="en">{m.name}</LTR></b><span>{m.ask}</span>
               <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (v || 0) * 70)}%` }} /><em /></div>
               <strong>{o === null ? "لا تشارك: تحتاج 3 سنوات سابقة" : o ? "نعم، تجاوز الحد" : "لا"}</strong>
             </li>
@@ -164,8 +164,8 @@ function Result({ data, example }) {
       {e.cautions.map((c) => <p className="note" key={c}>{c}</p>)}
       <section>
         <h2>النتائج المرتفعة من كل 1000 فحص</h2>
-        <p className="soft">نعدّ نتيجة الكريات البيضاء مرتفعة إذا زادت على 10 آلاف خلية في الميكرولتر.</p>
         <Curve {...{ result: r, at, setAt, shifted }} />
+        <p className="soft">نعدّ نتيجة الكريات البيضاء مرتفعة إذا زادت على 10 آلاف خلية في الميكرولتر.</p>
       </section>
       <Baseline result={r} real={example?.real && !shifted} />
       <Votes {...{ result: r, at, setAt, shifted }} />
@@ -274,6 +274,11 @@ function Format() {
 
 /* --------------------------------------------------------------- the page */
 
+// The order in which the students show the page. The weeks were chosen to show each outcome (see white_file.py).
+const TOUR = ["real_calm", "real_first", "real_alert", "stable"];
+const needsAnswer = ({ check: q, mapping: m, result }) => !result || q.errors.length > 0 || m.unit_guess === "size" || m.date_guess === "assumed_day_first";
+
+
 export default function Analysis() {
   const [examples, setExamples] = useState(null);
   const [data, setData] = useState(null);
@@ -309,6 +314,13 @@ export default function Analysis() {
     setData(next);
     run(async () => ({ ...next, ...(await engine.whiteRun(next.dataset_id, { mapping: next.mapping, min_tests: next.min_tests, reference: next.reference })) }));
   };
+  const tour = TOUR.map((k) => (examples || []).find((x) => x.key === k)).filter(Boolean);
+  const step = example ? TOUR.indexOf(example.key) : -1;
+  const steps = (
+    <ol className="tour">{tour.map((x, i) => <li key={x.key}><button type="button" disabled={busy} aria-pressed={i === step} onClick={() => open(x)}><i>{i + 1}</i>{x.name}</button></li>)}</ol>
+  );
+  const cleaning = data && <Cleaning shifted={Boolean(example?.shifted)} {...{ data, change, busy }} />;
+  const cleanFirst = data && (needsAnswer(data) || example?.key === "messy");
   const cards = (keep, cls = "") => (
     <div className={`cards ${cls}`}>{(examples || []).filter(keep).map((x) => <button key={x.key} type="button" disabled={busy} aria-pressed={example?.key === x.key} onClick={() => open(x)}>{x.name}</button>)}</div>
   );
@@ -333,23 +345,28 @@ export default function Analysis() {
             <div>
               <h2>أو جرّب بيانات جاهزة</h2>
               {examples ? <>
-                <h3>بيانات حقيقية: مستشفى واحد في ثلاثة أسابيع متتالية</h3>{cards((x) => x.hospital === "1151", "three")}
-                <p className="soft">اخترنا هذه الأسابيع لنعرض النتائج الثلاث، والبرنامج يحسبها من البيانات.</p>
-                <h3>بيانات حقيقية: مستشفيان آخران</h3>{cards((x) => x.real && x.hospital !== "1151")}
-                <h3>بيانات مولّدة بالحاسوب</h3>{cards((x) => !x.real)}</>
+                {steps}
+                <p className="soft">1 و2 و3: ثلاثة أسابيع متتالية من مستشفى حقيقي. 4: بيانات مولّدة بالحاسوب. اخترنا هذه الأسابيع لنعرض كل النتائج، والبرنامج يحسبها من البيانات.</p>
+                <details>
+                  <summary>أمثلة أخرى</summary>
+                  <h3>بيانات حقيقية: مستشفيان آخران</h3>{cards((x) => x.real && !TOUR.includes(x.key))}
+                  <h3>بيانات مولّدة بالحاسوب</h3>{cards((x) => !x.real && !TOUR.includes(x.key))}
+                </details></>
                 : !error && <p role="status">{IN_BROWSER ? "يُجهَّز البرنامج… قد يستغرق ذلك دقيقة في أول مرة." : "يُجهَّز البرنامج…"}</p>}
             </div>
           </div>
         </div>
       </section>
       <div ref={out} className="wrap out">
+        {step >= 0 && steps}
         {error && <p className="bad" role="alert">{error}</p>}
         {busy && !data && <p role="status">جارٍ التحليل…</p>}
         {data && example && <p className="about"><b>{example.name}.</b> {example.about}{example.chosen && ` ${example.draw === 1 ? example.chosen : "هذه عينة أخرى لم نخترها، ونعرضها كما خرجت."}`}{" "}
           <button type="button" className="link" onClick={save}>نزّل الملف</button>
           {!example.real && <>{" · "}<button type="button" className="link" disabled={busy} onClick={() => open(example, example.draw + 1)}>جرّب عينة أخرى</button></>}</p>}
-        {data && <Cleaning shifted={Boolean(example?.shifted)} {...{ data, change, busy }} />}
+        {cleanFirst && cleaning}
         {data?.result && <Result key={data.turn} {...{ data, example }} />}
+        {!cleanFirst && cleaning}
       </div>
     </div>
   );
